@@ -16,13 +16,13 @@ import click
 
 from .models import (
     Activity, Announcement, AssignmentInfo, AssignmentStatus, CalendarEvent, Category,
-    Course, CourseDetail, Deadline, Digest, Discussion, Grade, Notification, Person, Post,
-    Resource, Section,
+    Change, Course, CourseDetail, Deadline, Digest, Discussion, Grade, GradeSummary,
+    Notification, Person, Post, QuizInfo, Resource, SearchHit, Section,
 )
 
 _FLAT_MODELS = (
     Course, Category, Discussion, Activity, Resource, Person, Deadline,
-    CalendarEvent, Notification, Grade, AssignmentInfo,
+    CalendarEvent, Notification, Grade, AssignmentInfo, QuizInfo, SearchHit, Change,
 )
 
 try:  # optional dependency
@@ -313,7 +313,7 @@ def _render(obj) -> None:
         _announcements(obj)
     elif isinstance(obj, AssignmentStatus):
         _assignment(obj)
-    elif isinstance(obj, (CourseDetail, AssignmentInfo)):
+    elif isinstance(obj, (CourseDetail, AssignmentInfo, GradeSummary)):
         _kv(_plain(obj))
     elif isinstance(obj, list) and obj and all(isinstance(x, _FLAT_MODELS) for x in obj):
         _table([_plain(x) for x in obj])

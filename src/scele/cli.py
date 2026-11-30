@@ -290,6 +290,52 @@ def grades(ctx, course_id):
     _out(ctx, _guard(lambda: api.grades(s, course_id)))
 
 
+@main.command("grade-summary")
+@click.argument("course_id", type=COURSE)
+@click.option("--target", type=click.FloatRange(0, 100),
+              help="Final percentage you want; shows the average you still need on ungraded work.")
+@click.pass_context
+def grade_summary(ctx, course_id, target):
+    """Weighted running grade for a course, and what you still need to hit a target."""
+    s = _session(ctx)
+    _out(ctx, _guard(lambda: api.grade_summary(s, course_id, target)))
+
+
+@main.command()
+@click.argument("course_id", type=COURSE)
+@click.pass_context
+def quizzes(ctx, course_id):
+    """List a course's quizzes with open/close times, attempts and best grade."""
+    s = _session(ctx)
+    _out(ctx, _guard(lambda: api.quizzes(s, course_id)))
+
+
+@main.command()
+@click.argument("query", nargs=-1, required=True)
+@click.option("--course", "course_id", type=COURSE, help="Limit the search to one course.")
+@click.option("--forums", "with_forums", is_flag=True,
+              help="Also search forum discussion titles (slower: one request per forum).")
+@click.pass_context
+def search(ctx, query, course_id, with_forums):
+    """Search activities, assignments (incl. instructions) and optionally forums."""
+    s = _session(ctx)
+    _out(ctx, _guard(lambda: api.search(s, " ".join(query), course_id, with_forums)))
+
+
+@main.command()
+@click.argument("span", default="1d")
+@click.pass_context
+def since(ctx, span):
+    """Everything that changed in the last SPAN (e.g. 90m, 12h, 2d, 1w) across all courses."""
+    from .textutil import parse_span
+    try:
+        seconds = parse_span(span)
+    except ValueError as e:
+        raise click.BadParameter(str(e), param_hint="SPAN")
+    s = _session(ctx)
+    _out(ctx, _guard(lambda: api.since(s, seconds)))
+
+
 @main.command("course-updates")
 @click.argument("course_id", type=COURSE)
 @click.option("--since-days", default=7, show_default=True, help="Look back this many days.")
@@ -413,18 +459,36 @@ def assignment_detail(ctx, ref):
 @click.option("--file", "file_path", type=click.Path(exists=True, dir_okay=False),
               help="Local file to upload as the submission.")
 @click.option("--draft", is_flag=True, help="Save as a draft; do not submit for grading.")
+@click.option("--dry-run", is_flag=True,
+              help="Show deadline state and what would be replaced, then stop without submitting.")
 @click.option("--yes", is_flag=True, help="Skip the confirmation prompt.")
 @click.pass_context
-def submit(ctx, ref, text, file_path, draft, yes):
+def submit(ctx, ref, text, file_path, draft, dry_run, yes):
     """Submit online text or a file to an assignment (id or cmid)."""
     if bool(text) == bool(file_path):
         fail("pass exactly one of --text or --file", code="request_failed")
     what = "text" if text else f"file {file_path}"
     final = not draft
+    s = _session(ctx)
+    if dry_run:
+        preview = _guard(lambda: api.submit_preview(s, ref, text, file_path))
+        _out(ctx, {"ok": True, "action": "submit", "dry_run": True, **preview})
+        return
     if not yes:
         verb = "submit for grading" if final else "save as draft"
+        p = _guard(lambda: api.submit_preview(s, ref, text, file_path))
+        click.echo(f"{p['assignment']}: due {p['due'] or 'n/a'} ({p['due_in'] or 'no deadline'})",
+                   err=True)
+        if p["past_cutoff"]:
+            click.echo("WARNING: the cutoff date has passed; SCELE will likely reject this.",
+                       err=True)
+        elif p["overdue"]:
+            click.echo("WARNING: past the due date (late submission).", err=True)
+        if p["will_replace"]:
+            click.echo(f"WARNING: replaces your existing submission "
+                       f"({p['existing_status']}: {', '.join(p['existing_files']) or 'online text'}).",
+                       err=True)
         click.confirm(f"{verb.capitalize()}: {what} -> assignment {ref}?", abort=True, err=True)
-    s = _session(ctx)
     if text:
         res = _guard(lambda: api.submit_text(s, ref, text, final))
     else:

@@ -64,6 +64,14 @@ def duration(seconds: int | float | None) -> str:
     return f"{s // 60} mins" if s % 60 == 0 else f"{s // 60}m {s % 60}s"
 
 
+def parse_span(text: str) -> int:
+    """'90m' / '12h' / '2d' / '1w' -> seconds. Raises ValueError on anything else."""
+    m = re.fullmatch(r"\s*(\d+)\s*([mhdw])\s*", text or "")
+    if not m:
+        raise ValueError(f"bad duration {text!r}: use a number plus m, h, d or w (e.g. 2d)")
+    return int(m.group(1)) * {"m": 60, "h": 3600, "d": 86400, "w": 604800}[m.group(2)]
+
+
 def until(epoch: int | float | None) -> str:
     """Human countdown from now to epoch, e.g. 'in 2d 3h' / 'overdue 5h 1m'."""
     if not epoch:

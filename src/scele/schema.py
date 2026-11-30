@@ -33,7 +33,9 @@ RETURNS: dict[str, str] = {
     "assignments": "AssignmentInfo[]",
     "assignment": "AssignmentStatus",
     "assignment-detail": "AssignmentInfo",
-    "submit": "ActionResult & {stage: string, warnings: object[]}",
+    "submit": "ActionResult & {stage: string, warnings: object[]}; with --dry-run: "
+              "ActionResult & {dry_run: true, assignment, due, due_in, overdue, past_cutoff, "
+              "existing_status, existing_files, will_replace, payload}",
     "resources": "Resource[]",
     "announcements": "Announcement[]",
     "enrol": "ActionResult",
@@ -54,6 +56,10 @@ RETURNS: dict[str, str] = {
              "rm/rename -> ActionResult; clear -> ActionResult & {removed: string[]}; "
              "logs -> WatchEvent[]. A stopped watch is deleted, not kept. "
              "A foreground `watch <cmd>` streams newline-delimited WatchEvent docs.",
+    "grade-summary": "GradeSummary",
+    "quizzes": "QuizInfo[]",
+    "search": "SearchHit[]",
+    "since": "Change[]",
     "doctor": "{ok: bool, checks: {name, ok, detail, required}[]}",
     "completion": "raw shell script on stdout (not JSON); pipe into `eval` or a file",
     "alias": "subcommands: set <name> <course> -> ActionResult & {name, course_id}; "
@@ -84,7 +90,7 @@ EXAMPLES: dict[str, str] = {
     "assignments": "scele assignments 4234",
     "assignment": "scele assignment 222043",
     "assignment-detail": "scele assignment-detail 222043",
-    "submit": "scele submit 55010 --text 'my answer' --yes",
+    "submit": "scele submit 55010 --file report.pdf --dry-run",
     "resources": "scele resources 4234",
     "announcements": "scele announcements",
     "enrol": "scele enrol 4128 --key secret",
@@ -96,6 +102,10 @@ EXAMPLES: dict[str, str] = {
     "skill": "scele skill [--project] [--uninstall]",
     "update": "scele update [VERSION] [--check]",
     "tui": "scele tui",
+    "grade-summary": "scele grade-summary pbp --target 80",
+    "quizzes": "scele quizzes 4234",
+    "search": "scele search rekursi --course pbp --forums",
+    "since": "scele since 2d",
     "doctor": "scele doctor",
     "completion": "eval \"$(scele completion zsh)\"",
     "alias": "scele alias set pbp 4234 && scele grades pbp",
