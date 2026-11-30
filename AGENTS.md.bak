@@ -60,11 +60,20 @@ scele thread <d>              -> posts w/ id, parent, depth
 
 ## Commands
 
-Read-only: `courses`, `course-detail <id>`, `people <id>`, `grades <id>`,
-`course-updates <id>`, `deadlines`, `calendar`, `notifications`, `categories [--id N]`,
+Course arguments (`<id>`) also take a saved alias (`scele alias set pbp 4234`) or a unique
+shortname/name fragment of an enrolled course.
+
+Read-only: `today [--days N]`, `since [SPAN]`, `courses`, `course-detail <id>`, `people <id>`,
+`grades <id>`, `grade-summary <id> [--target PCT]`, `quizzes <id>`,
+`search <words...> [--course C] [--forums]`, `course-updates <id>`, `deadlines`,
+`calendar [--ical PATH]`, `notifications`, `categories [--id N]`,
 `category <id>`, `course <id>`, `forums <id>`, `forum <id> [--limit N]`, `thread <d>`,
 `assignments <id>`, `assignment <cmid>`, `assignment-detail <ref>`,
-`resources <id>`, `announcements`, `whoami`, `logout`, `schema`.
+`resources <id>`, `announcements`, `whoami`, `profiles`, `doctor`, `logout`, `schema`.
+
+Global: `--profile NAME` / `SCELE_PROFILE` selects a stored account; `-f md` prints Markdown;
+`scele completion bash|zsh|fish` prints a completion script; `scele mcp [--allow-writes]`
+serves the commands as MCP tools over stdio.
 
 `scele tui` opens an interactive terminal UI over the same data (extra: `[tui]`); it
 prints no JSON document, so don't call it from a script.
@@ -77,11 +86,14 @@ reports `current` vs `target`. It also refreshes any installed copy of this skil
 Writes (ask the human first; `post`/`reply`/`submit` also need `--yes` to skip their prompt):
 `enrol <course> [--key K]`, `subscribe <forum> [--off]`,
 `post <forum> --subject S --message M --yes`, `reply <post> --message M [--subject S] --yes`,
-`submit <ref> (--text T | --file PATH) [--draft] --yes`,
-`download <cmid|pluginfile-url> [-o dir]`.
+`submit <ref> (--text T | --file PATH) [--draft] [--dry-run] --yes`
+(`--dry-run` reports deadline state and whether an existing submission would be replaced; writes nothing),
+`download <cmid|pluginfile-url> [-o dir]`, `sync [courses...] [-o dir] [--dry-run]`,
+`alias set|ls|rm`.
 
 Watch (background monitoring): `watch <cmd...> [--interval N] [--webhook URL]
-[--webhook-header 'K: V'] [--on start|change] [-d]` starts a watch (`-d` = detached);
+[--webhook-header 'K: V'] [--notify discord:URL|telegram:TOKEN:CHAT|ntfy:TOPIC|desktop]
+[--on start|change] [-d]` starts a watch (`-d` = detached);
 `watch ls`, `watch run <name>`, `watch logs <name>`, `watch rm <name>`, `watch clear`,
 `watch rename <name> <new>` manage them. A `change` event carries a git-style unified
 `diff` (3 lines of context, `sesskey` stripped), `added_lines`/`removed_lines`, and the

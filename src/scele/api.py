@@ -3,6 +3,7 @@ web-service API. Every function takes a :class:`SceleSession`.
 """
 
 import os
+import re
 import time
 from collections.abc import Callable
 from pathlib import Path
@@ -12,13 +13,17 @@ import requests
 
 from .models import (
     Activity, Announcement, AssignmentInfo, AssignmentStatus, CalendarEvent, Category,
-    Course, CourseDetail, Deadline, Discussion, Grade, Notification, Person, Post,
-    Resource, Section,
+    Change, Course, CourseDetail, Deadline, Digest, Discussion, Grade, GradeSummary,
+    Notification, Person, Post, QuizInfo, Resource, SearchHit, Section,
 )
 from .session import RequestFailedError, SceleSession, post_same_origin
-from .textutil import clean_html, until, wib
+from .textutil import clean_html, duration, parse_wib, until, wib
 
 _FILE_MODS = {"resource", "folder", "url"}
+
+
+class CourseNotFoundError(RequestFailedError):
+    pass
 
 
 # ---------------------------------------------------------------- helpers
@@ -104,6 +109,23 @@ def my_courses(s: SceleSession) -> list[Course]:
     ]
     out.sort(key=lambda c: c.shortname.lower())
     return out
+
+
+def resolve_course(s: SceleSession, ref: str) -> str:
+    want = ref.strip().lower()
+    courses = my_courses(s)
+    exact = [c for c in courses if c.shortname.lower() == want]
+    if len(exact) == 1:
+        return exact[0].id
+    tokens = want.split()
+    hits = [c for c in courses
+            if all(t in f"{c.shortname} {c.name}".lower() for t in tokens)]
+    if len(hits) == 1:
+        return hits[0].id
+    if not hits:
+        raise CourseNotFoundError(f"no enrolled course matches {ref!r}")
+    options = ", ".join(f"{c.id} ({c.shortname})" for c in hits[:6])
+    raise CourseNotFoundError(f"{ref!r} matches several courses: {options}")
 
 
 def course_detail(s: SceleSession, course_id: str) -> CourseDetail:
@@ -222,6 +244,8 @@ def resources(s: SceleSession, course_id: str) -> list[Resource]:
                     filename=f.get("filename") or "",
                     filesize=f.get("filesize"),
                     section=clean_html(sec.get("name")),
+                    modified=f.get("timemodified"),
+                    filepath=f.get("filepath") or "",
                 ))
     return out
 
@@ -407,8 +431,84 @@ def grades(s: SceleSession, course_id: str) -> list[Grade]:
                 percentage=clean_html(item.get("percentageformatted")),
                 feedback=clean_html(item.get("feedback"), 500),
                 graded=wib(item.get("gradedategraded")),
+                weight=clean_html(item.get("weightformatted")),
+                category_id=str(item.get("categoryid") or ""),
+                instance=str(item.get("iteminstance") or ""),
             ))
     return out
+
+
+_NUM = re.compile(r"-?\d+(?:[.,]\d+)?")
+_AGGREGATE_TYPES = {"course", "category"}
+
+
+def _number(text: str) -> float | None:
+    m = _NUM.search(text or "")
+    return float(m.group().replace(",", ".")) if m else None
+
+
+def summarize_grades(course_id: str, items: list[Grade], target: float | None = None) -> GradeSummary:
+    leaves = [g for g in items if g.type not in _AGGREGATE_TYPES]
+    cats = {g.instance: g for g in items if g.type == "category" and g.instance}
+    raw = [_number(g.weight) for g in leaves]
+    by_cat: dict[str, list[int]] = {}
+    for i, g in enumerate(leaves):
+        by_cat.setdefault(g.category_id, []).append(i)
+    missing: list[int] = []
+    weights = list(raw)
+    for idxs in by_cat.values():
+        gaps = [i for i in idxs if raw[i] is None]
+        known = sum(raw[i] for i in idxs if raw[i] is not None)
+        for i in gaps:
+            weights[i] = max(100.0 - known, 0.0) / len(gaps)
+        missing += gaps
+    unknown_category = False
+    for i, g in enumerate(leaves):
+        cid, seen = g.category_id, set()
+        while cid in cats and cid not in seen:
+            seen.add(cid)
+            cw = _number(cats[cid].weight)
+            if cw is None:
+                unknown_category = True
+            else:
+                weights[i] *= cw / 100
+            cid = cats[cid].category_id
+    graded = [(w, _number(g.percentage)) for g, w in zip(leaves, weights)
+              if _number(g.percentage) is not None and g.grade not in ("", "-")]
+    weight_total = sum(weights)
+    weight_graded = sum(w for w, _ in graded)
+    earned = sum(w * p / 100 for w, p in graded)
+    remaining = weight_total - weight_graded
+    out = GradeSummary(
+        course_id=str(course_id), items_graded=len(graded), items_total=len(leaves),
+        weight_graded=round(weight_graded, 2), weight_total=round(weight_total, 2),
+        current_percent=round(earned / weight_graded * 100, 2) if weight_graded else None,
+        max_possible_percent=round((earned + remaining) / weight_total * 100, 2)
+        if weight_total else None,
+    )
+    if not weight_total:
+        out.note = "no weighted grade items found"
+        return out
+    notes = []
+    if missing:
+        notes.append("some items had no published weight; remaining weight split equally")
+    if unknown_category:
+        notes.append("a category had no published weight; treated as 100%")
+    out.note = "; ".join(notes) or "weights taken from SCELE"
+    if target is not None:
+        out.target = float(target)
+        if remaining <= 0:
+            out.achievable = earned / weight_total * 100 >= target
+            out.note += "; everything is graded already"
+        else:
+            need = (target / 100 * weight_total - earned) / remaining * 100
+            out.needed_percent_on_remaining = round(max(need, 0.0), 2)
+            out.achievable = need <= 100
+    return out
+
+
+def grade_summary(s: SceleSession, course_id: str, target: float | None = None) -> GradeSummary:
+    return summarize_grades(course_id, grades(s, course_id), target)
 
 
 def deadlines(s: SceleSession, days: int = 14, limit: int = 25) -> list[Deadline]:
@@ -519,6 +619,141 @@ def course_updates(s: SceleSession, course_id: str, since_days: int = 7) -> dict
     return {"course_id": str(course_id), "since_days": int(since_days), "updated": items}
 
 
+def _cmid_from_url(url: str) -> str:
+    m = re.search(r"[?&]id=(\d+)", url or "")
+    return m.group(1) if m else ""
+
+
+def today(s: SceleSession, days: int = 3, limit: int = 25) -> Digest:
+    upcoming = deadlines(s, days, limit)
+    pending: list[dict] = []
+    for d in upcoming:
+        cmid = _cmid_from_url(d.url)
+        if not cmid or "/mod/assign/" not in d.url:
+            continue
+        try:
+            state = assignment(s, cmid).fields.get("Submission status", "")
+        except RequestFailedError:
+            continue
+        if state != "SUBMITTED":
+            pending.append({"name": d.name, "course": d.course, "when": d.when,
+                            "due_in": d.due_in, "cmid": cmid, "status": state or "unknown"})
+    unread = [n for n in notifications(s, 20) if not n.read]
+    return Digest(window_days=int(days), deadlines=upcoming, pending=pending,
+                  unread_notifications=unread)
+
+
+def quizzes(s: SceleSession, course_id: str) -> list[QuizInfo]:
+    data = s.ws("mod_quiz_get_quizzes_by_courses", courseids=[int(course_id)]) or {}
+    now = time.time()
+    out: list[QuizInfo] = []
+    for q in data.get("quizzes") or []:
+        opens, closes = q.get("timeopen") or 0, q.get("timeclose") or 0
+        if opens and now < opens:
+            status = "not open yet"
+        elif closes and now > closes:
+            status = "closed"
+        else:
+            status = "open"
+        used, best = None, ""
+        try:
+            att = s.ws("mod_quiz_get_user_attempts", quizid=q["id"], userid=s.userid(),
+                       status="all", includepreviews=0) or {}
+            used = len(att.get("attempts") or [])
+            bg = s.ws("mod_quiz_get_user_best_grade", quizid=q["id"], userid=s.userid()) or {}
+            if bg.get("hasgrade"):
+                best = f"{bg.get('grade'):g}"
+                if q.get("grade") is not None:
+                    best += f" / {q['grade']:g}"
+        except RequestFailedError:
+            pass
+        out.append(QuizInfo(
+            id=str(q.get("id")), cmid=str(q.get("coursemodule")), course_id=str(course_id),
+            name=clean_html(q.get("name")), status=status, opens=wib(opens),
+            closes=wib(closes), closes_in=until(closes) if closes else "",
+            time_limit=duration(q.get("timelimit")),
+            attempts_allowed=q.get("attempts"), attempts_used=used, best_grade=best,
+        ))
+    out.sort(key=lambda x: x.closes or "9999")
+    return out
+
+
+def _snippet(text: str, terms: list[str], width: int = 90) -> str:
+    flat = " ".join((text or "").split())
+    low = flat.lower()
+    pos = min((low.find(t) for t in terms if t in low), default=-1)
+    if pos < 0:
+        return flat[:width]
+    start = max(pos - width // 3, 0)
+    return ("…" if start else "") + flat[start:start + width]
+
+
+def search(s: SceleSession, query: str, course_id: str | None = None,
+           with_forums: bool = False) -> list[SearchHit]:
+    terms = query.lower().split()
+    if not terms:
+        raise RequestFailedError("empty search query")
+    if course_id:
+        targets = [(str(course_id), str(course_id))]
+    else:
+        targets = [(c.id, c.shortname or c.id) for c in my_courses(s)]
+
+    def matches(*parts: str) -> bool:
+        blob = " ".join(parts).lower()
+        return all(t in blob for t in terms)
+
+    hits: list[SearchHit] = []
+    for cid, label in targets:
+        try:
+            for sec in course(s, cid):
+                for a in sec.activities:
+                    if a.type != "assign" and matches(a.name, sec.name):
+                        hits.append(SearchHit(kind=a.type, course=label, name=a.name,
+                                              snippet=sec.name, id=a.cmid, url=a.url))
+            for a in assignments(s, cid):
+                if matches(a.name, a.instructions):
+                    hits.append(SearchHit(kind="assignment", course=label, name=a.name,
+                                          snippet=_snippet(a.instructions or a.name, terms),
+                                          id=a.cmid, url=f"{s.base}/mod/assign/view.php?id={a.cmid}"))
+            if with_forums:
+                for f in forums(s, cid):
+                    for d in forum(s, f.cmid, 50):
+                        if matches(d.name):
+                            hits.append(SearchHit(kind="discussion", course=label, name=d.name,
+                                                  snippet=f"{f.name} · {d.author}", id=d.id,
+                                                  url=d.url))
+        except RequestFailedError:
+            continue
+    return hits
+
+
+def since(s: SceleSession, seconds: int) -> list[Change]:
+    cutoff = int(time.time()) - int(seconds)
+    out: list[Change] = []
+    for c in my_courses(s):
+        try:
+            data = s.ws("core_course_get_updates_since", courseid=int(c.id), since=cutoff) or {}
+            instances = data.get("instances") or []
+            if not instances:
+                continue
+            known = {a.cmid: a for sec in course(s, c.id) for a in sec.activities}
+        except RequestFailedError:
+            continue
+        for inst in instances:
+            cmid = str(inst.get("id"))
+            act = known.get(cmid)
+            changed = sorted({u.get("name") for u in inst.get("updates") or [] if u.get("name")})
+            out.append(Change(kind="update", course=c.shortname or c.id,
+                              name=act.name if act else f"activity {cmid}",
+                              detail=", ".join(changed), url=act.url if act else ""))
+    for n in notifications(s, 50):
+        stamp = parse_wib(n.time)
+        if stamp is not None and stamp >= cutoff - 59:
+            out.append(Change(kind="notification", course=n.sender, name=n.subject,
+                              detail=n.text[:200]))
+    return out
+
+
 # ---------------------------------------------------------------- writes
 
 def enrol(s: SceleSession, course_id: str, instance_id: str | None = None, key: str = "") -> bool:
@@ -603,6 +838,33 @@ def submit_file(s: SceleSession, ref: str, file_path: str, final: bool = True) -
     if final and not warnings:
         result.update(_submit_for_grading(s, assignid))
     return result
+
+
+def submit_preview(s: SceleSession, ref: str, text: str | None = None,
+                   file_path: str | None = None) -> dict:
+    info = assignment_detail(s, ref)
+    status = assignment(s, info.cmid)
+    now = time.time()
+    due, cutoff = parse_wib(info.due), parse_wib(info.cutoff)
+    existing = status.fields.get("Submission status", "")
+    had_content = bool(status.files or status.fields.get("Online text"))
+    if file_path:
+        path = os.path.abspath(file_path)
+        payload = {"type": "file", "name": os.path.basename(path),
+                   "bytes": os.path.getsize(path) if os.path.isfile(path) else None}
+    else:
+        payload = {"type": "text", "chars": len(text or "")}
+    return {
+        "assignment": info.name, "assignment_id": info.id, "cmid": info.cmid,
+        "due": info.due, "due_in": info.due_in,
+        "overdue": bool(due and now > due),
+        "past_cutoff": bool(cutoff and now > cutoff),
+        "allow_late": info.allow_late,
+        "existing_status": existing,
+        "existing_files": [f["name"] for f in status.files],
+        "will_replace": had_content,
+        "payload": payload,
+    }
 
 
 def _submit_for_grading(s: SceleSession, assignid: int) -> dict:

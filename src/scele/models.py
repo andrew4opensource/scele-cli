@@ -59,6 +59,8 @@ class Resource:
     filename: str = ""
     filesize: int | None = None
     section: str = ""
+    modified: int | None = None
+    filepath: str = ""
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -172,6 +174,71 @@ class Grade:
     percentage: str = ""
     feedback: str = ""
     graded: str = ""
+    weight: str = ""
+    category_id: str = ""
+    instance: str = ""
+
+    def to_dict(self) -> dict:
+        return asdict(self)
+
+
+@dataclass
+class GradeSummary:
+    course_id: str
+    items_graded: int = 0
+    items_total: int = 0
+    weight_graded: float = 0.0
+    weight_total: float = 0.0
+    current_percent: float | None = None
+    max_possible_percent: float | None = None
+    target: float | None = None
+    needed_percent_on_remaining: float | None = None
+    achievable: bool | None = None
+    note: str = ""
+
+    def to_dict(self) -> dict:
+        return asdict(self)
+
+
+@dataclass
+class QuizInfo:
+    id: str
+    cmid: str
+    course_id: str
+    name: str
+    status: str = ""
+    opens: str = ""
+    closes: str = ""
+    closes_in: str = ""
+    time_limit: str = ""
+    attempts_allowed: int | None = None
+    attempts_used: int | None = None
+    best_grade: str = ""
+
+    def to_dict(self) -> dict:
+        return asdict(self)
+
+
+@dataclass
+class SearchHit:
+    kind: str
+    course: str
+    name: str
+    snippet: str = ""
+    id: str = ""
+    url: str = ""
+
+    def to_dict(self) -> dict:
+        return asdict(self)
+
+
+@dataclass
+class Change:
+    kind: str
+    course: str
+    name: str
+    detail: str = ""
+    url: str = ""
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -212,6 +279,17 @@ class Notification:
     time: str = ""
     text: str = ""
     read: bool = False
+
+    def to_dict(self) -> dict:
+        return asdict(self)
+
+
+@dataclass
+class Digest:
+    window_days: int
+    deadlines: list[Deadline] = field(default_factory=list)
+    pending: list[dict] = field(default_factory=list)
+    unread_notifications: list[Notification] = field(default_factory=list)
 
     def to_dict(self) -> dict:
         return asdict(self)

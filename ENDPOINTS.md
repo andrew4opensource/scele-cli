@@ -21,6 +21,11 @@ The token is minted once: `POST /login/token.php` with `username`, `password`,
 | `people` | `core_enrol_get_enrolled_users` |
 | `grades` | `gradereport_user_get_grade_items` |
 | `course-updates` | `core_course_get_updates_since` |
+| `grade-summary` | `gradereport_user_get_grade_items` (weights from `weightformatted`, computed locally) |
+| `quizzes` | `mod_quiz_get_quizzes_by_courses` + per quiz `mod_quiz_get_user_attempts` and `mod_quiz_get_user_best_grade` |
+| `search` | `core_course_get_contents` + `mod_assign_get_assignments` (+ `mod_forum_get_forums_by_courses` / `mod_forum_get_forum_discussions` with `--forums`); matched client-side |
+| `since` | `core_course_get_updates_since` per course (+ `core_course_get_contents` for names) and `message_popup_get_popup_notifications` |
+| `today` | `core_calendar_get_action_events_by_timesort`, `mod_assign_get_submission_status` per assignment deadline, `message_popup_get_popup_notifications` |
 | `deadlines` | `core_calendar_get_action_events_by_timesort` |
 | `calendar` | `core_calendar_get_calendar_monthly_view` (one call per month in the window, flattened) |
 | `notifications` | `message_popup_get_popup_notifications` |
@@ -31,6 +36,8 @@ The token is minted once: `POST /login/token.php` with `username`, `password`,
 | `thread` | `mod_forum_get_discussion_posts` |
 | `assignments` / `assignment-detail` | `mod_assign_get_assignments` |
 | `assignment` | `core_course_get_course_module` + `mod_assign_get_submission_status` |
+| `calendar --ical` | same as `calendar`; rendered to iCalendar locally |
+| `submit --dry-run` | `mod_assign_get_assignments` + `core_course_get_course_module` + `mod_assign_get_submission_status` (read-only) |
 | `submit --text` | `mod_assign_save_submission` (+ `mod_assign_submit_for_grading`) |
 | `submit --file` | `core_files_get_unused_draft_itemid` + `POST /webservice/upload.php` + `mod_assign_save_submission` (+ `mod_assign_submit_for_grading`) |
 | `resources` | `core_course_get_contents` (modules `resource` / `folder` / `url`) |
@@ -39,6 +46,8 @@ The token is minted once: `POST /login/token.php` with `username`, `password`,
 | `subscribe` | `mod_forum_set_subscription_state` |
 | `post` | `mod_forum_add_discussion` |
 | `reply` | `mod_forum_add_discussion_post` |
+| `sync` | `core_enrol_get_users_courses` + `core_course_get_contents` per course, then the `download` path for each new/changed file |
+| `profiles`, `alias`, `doctor`, `completion`, `mcp` | local only (`doctor` also calls `core_webservice_get_site_info`; `mcp` dispatches to the other commands) |
 | `download` | file URLs from the calls above → `GET /webservice/pluginfile.php/<path>?token=…&forcedownload=1` |
 
 ## ID conventions

@@ -2,6 +2,7 @@
 
 import json
 import os
+import re
 import sys
 import time
 from pathlib import Path
@@ -40,6 +41,34 @@ def ensure_config_dir() -> Path:
     return CONFIG_DIR
 
 
+_PROFILE_RE = re.compile(r"^[A-Za-z0-9._-]+$")
+
+
+def profile() -> str:
+    return os.environ.get("SCELE_PROFILE", "").strip()
+
+
+def valid_profile(name: str) -> bool:
+    return bool(_PROFILE_RE.match(name)) and name not in (".", "..")
+
+
+def token_path(name: str | None = None) -> Path:
+    name = profile() if name is None else name
+    if not name or name == "default":
+        return TOKEN_PATH
+    if not valid_profile(name):
+        raise ValueError(f"invalid profile name {name!r}: use letters, digits, '.', '_', '-'")
+    return CONFIG_DIR / "profiles" / name / "token.json"
+
+
+def list_profiles() -> list[str]:
+    names = ["default"] if TOKEN_PATH.exists() else []
+    base = CONFIG_DIR / "profiles"
+    if base.is_dir():
+        names += sorted(d.name for d in base.iterdir() if (d / "token.json").exists())
+    return names
+
+
 def private_open(path: Path, mode: str = "w"):
     """Open a text file created owner-only (0600), never briefly world-readable."""
     flags = os.O_WRONLY | os.O_CREAT | (os.O_APPEND if mode == "a" else os.O_TRUNC)
@@ -54,42 +83,41 @@ def private_write_text(path: Path, text: str) -> None:
 
 def save_token(token: str, username: str = "", private_token: str = "") -> None:
     """Persist the minted web-service token (0600). The password is never stored."""
-    ensure_config_dir()
-    private_write_text(TOKEN_PATH, json.dumps({
+    path = token_path()
+    path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    private_write_text(path, json.dumps({
         "token": token,
         "username": username,
         "private_token": private_token,
         "created_at": time.time(),
     }, indent=2))
-    try:
-        TOKEN_PATH.chmod(0o600)
-    except (OSError, NotImplementedError):
-        pass
 
 
-def load_token() -> dict | None:
-    """Load the stored token dict, or None if there is no usable token."""
-    if not TOKEN_PATH.exists():
+def load_token(name: str | None = None) -> dict | None:
+    """Load a stored token dict (active profile by default), or None if unusable."""
+    path = token_path(name)
+    if not path.exists():
         return None
     try:
-        data = json.loads(TOKEN_PATH.read_text(encoding="utf-8"))
+        data = json.loads(path.read_text(encoding="utf-8"))
     except (json.JSONDecodeError, OSError):
         return None
     return data if data.get("token") else None
 
 
 def clear_auth() -> None:
-    """Delete the stored token file."""
-    TOKEN_PATH.unlink(missing_ok=True)
+    """Delete the active profile's token file."""
+    token_path().unlink(missing_ok=True)
 
 
 def token_status() -> dict:
     """Masked overview for `scele whoami`; never exposes the raw token."""
     tok = load_token()
     if not tok:
-        return {"stored": False}
+        return {"stored": False, "profile": profile() or "default"}
     return {
         "stored": True,
+        "profile": profile() or "default",
         "username": tok.get("username") or None,
         "token_preview": (tok.get("token", "")[:6] + "…") if tok.get("token") else None,
         "age_days": round((time.time() - tok.get("created_at", 0)) / 86400, 1),

@@ -147,6 +147,35 @@ def test_calendar_flattens_monthly_view_and_filters_window():
     assert isinstance(out[0], CalendarEvent) and out[0].description == "room A"
 
 
+def test_today_flags_unsubmitted_assignments_and_unread_notifications():
+    now = int(time.time())
+    s = FakeSession({
+        "core_calendar_get_action_events_by_timesort": {"events": [
+            {"name": "HW1 due", "timesort": now + 3600, "course": {"shortname": "DDP2", "id": 2},
+             "url": "https://scele.example/mod/assign/view.php?id=55",
+             "normalisedeventtypetext": "Due"},
+            {"name": "HW2 due", "timesort": now + 7200, "course": {"shortname": "DDP2", "id": 2},
+             "url": "https://scele.example/mod/assign/view.php?id=56",
+             "normalisedeventtypetext": "Due"},
+            {"name": "Quiz closes", "timesort": now + 9000,
+             "course": {"shortname": "DDP2", "id": 2},
+             "url": "https://scele.example/mod/quiz/view.php?id=57",
+             "normalisedeventtypetext": "Close"},
+        ]},
+        "core_course_get_course_module": lambda p: {"cm": {
+            "id": p["cmid"], "instance": p["cmid"], "course": 2, "name": f"HW{p['cmid']}"}},
+        "mod_assign_get_submission_status": lambda p: {"lastattempt": {"submission": {
+            "status": "submitted" if p["assignid"] == 55 else "new"}}},
+        "message_popup_get_popup_notifications": {"notifications": [
+            {"id": 1, "subject": "a", "read": True},
+            {"id": 2, "subject": "b", "read": False}]},
+    })
+    d = api.today(s, days=3)
+    assert len(d.deadlines) == 3
+    assert [p["name"] for p in d.pending] == ["HW2 due"]
+    assert [n.id for n in d.unread_notifications] == ["2"]
+
+
 def test_notifications_maps_popup_feed():
     s = FakeSession({
         "message_popup_get_popup_notifications": {"notifications": [

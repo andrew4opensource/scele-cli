@@ -35,6 +35,7 @@ scele submit <ref> [--text <text>] [--file <file_path>] [--draft] [--yes]
 | `--text` | value | Online-text submission body. |
 | `--file` | value | Local file to upload as the submission. |
 | `--draft` | flag | Save as a draft; do not submit for grading. |
+| `--dry-run` | flag | Show deadline state and what would be replaced, then stop without submitting. |
 | `--yes` | flag | Skip the confirmation prompt. |
 
 ## Example
@@ -65,6 +66,8 @@ ActionResult & {stage: string, warnings: object[]}
 
 - `--text` and `--file` match the assignment's configured submission types: an assignment that only accepts files will reject text.
 - `--draft` is the safe way to test the pipeline end-to-end without committing.
+- `--dry-run` writes nothing. It prints `due_in`, `overdue`, `past_cutoff`, `will_replace` (an existing submission would be overwritten) and the payload size.
+- Without `--yes`, the same summary is shown on stderr before the confirmation prompt, with warnings for a passed cutoff or an overwrite.
 - Verify afterwards with `assignment <cmid>`; do not assume success from exit code alone if the assignment has unusual settings.
 - Late submissions are accepted or refused by SCELE according to the cut-off date, not by the CLI.
 

@@ -65,6 +65,7 @@ src/scele/
   textutil.py   clean_html(), wib()/until() — epoch to WIB strings and countdowns
   config.py     config dir + token store
   schema.py     builds the `scele schema` manifest by introspecting the click group
+  sync.py / ical.py / aliases.py / doctor.py / mcp.py   sync, .ics export, course aliases, doctor, stdio MCP server
   watch.py      background watches: re-run a subcommand, diff its output, POST to webhooks
   tui/          the optional Textual interface
 tests/          pytest, no network — see below

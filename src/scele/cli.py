@@ -1,11 +1,12 @@
 """`scele` command-line entry point. Every command prints one JSON document to stdout."""
 
+import os
 import sys
 from pathlib import Path
 
 import click
 
-from . import __version__, api, watch as _watch
+from . import __version__, aliases as _aliases, api, config as _config, watch as _watch
 from .auth import terminal_login
 from .config import base_url, clear_auth, token_status
 from .output import emit, ensure_utf8, fail
@@ -29,10 +30,36 @@ def _guard(fn):
         fail(str(e), code="not_authenticated")
     except _watch.WatchError as e:
         fail(str(e), code="watch_not_found")
+    except _aliases.AliasError as e:
+        fail(str(e), code="request_failed")
     except RequestFailedError as e:
         fail(str(e), code="request_failed")
     except Exception as e:  # noqa: BLE001 - surface any failure as JSON
         fail(f"{type(e).__name__}: {e}", code="request_failed")
+
+
+class _CourseRef(click.ParamType):
+
+    name = "course"
+
+    def convert(self, value, param, ctx):
+        ref = str(value).strip()
+        if ref.isdigit():
+            return ref
+        local = _aliases.resolve(ref)
+        if local:
+            return local
+        try:
+            return api.resolve_course(_session(ctx.find_root()), ref)
+        except api.CourseNotFoundError as e:
+            self.fail(str(e), param, ctx)
+        except NotAuthenticatedError as e:
+            fail(str(e), code="not_authenticated")
+        except Exception as e:  # noqa: BLE001 - keep the JSON error contract
+            fail(f"{type(e).__name__}: {e}", code="request_failed")
+
+
+COURSE = _CourseRef()
 
 
 class _WatchGroup(click.Group):
@@ -48,21 +75,42 @@ class _WatchGroup(click.Group):
 @click.group(
     context_settings={"help_option_names": ["-h", "--help"]},
     epilog="Output format defaults to a table on a terminal, plain JSON when piped. "
-           "Use `-f json`, `-f yaml`, or `-f table` to override. "
+           "Use `-f json`, `-f yaml`, `-f table`, or `-f md` (Markdown) to override. "
            "Run `scele schema` for a machine-readable manifest. "
            "Run `scele skill` to install the AI agent skill.",
 )
 @click.version_option(__version__, prog_name="scele", message="%(version)s")
 @click.option("-c", "--compact", is_flag=True, help="Single-line JSON (implies -f json).")
 @click.option("-f", "--format", "fmt",
-              type=click.Choice(["auto", "json", "yaml", "table"]),
+              type=click.Choice(["auto", "json", "yaml", "table", "md"]),
               default="auto", show_default=True,
               help="Output format. auto = table on terminal, JSON when piped.")
+@click.option("--profile", "profile_name", envvar="SCELE_PROFILE", metavar="NAME",
+              help="Use a named account (separate stored token). Default: the un-named account.")
 @click.pass_context
-def main(ctx, compact, fmt):
+def main(ctx, compact, fmt, profile_name):
     """Command-line client for SCELE (Moodle) at Fasilkom UI."""
     ensure_utf8()
+    if profile_name:
+        if not _config.valid_profile(profile_name):
+            raise click.BadParameter("use letters, digits, '.', '_', '-'", param_hint="--profile")
+        os.environ["SCELE_PROFILE"] = profile_name
     ctx.obj = {"compact": compact, "format": fmt, "session": None}
+
+
+@main.command()
+@click.pass_context
+def profiles(ctx):
+    """List stored accounts (profiles) and which one is active."""
+    active = _config.profile() or "default"
+    rows = []
+    for name in _config.list_profiles():
+        tok = _config.load_token(name) or {}
+        rows.append({"name": name, "active": name == active,
+                     "username": tok.get("username") or ""})
+    if active not in {r["name"] for r in rows}:
+        rows.append({"name": active, "active": True, "username": ""})
+    _out(ctx, rows)
 
 
 @main.command()
@@ -134,6 +182,23 @@ def update(ctx, version, check, force):
 
 
 @main.command()
+@click.pass_context
+def doctor(ctx):
+    """Check install, config, network reachability and the stored token."""
+    from . import doctor as _doctor
+    _out(ctx, _doctor.run(ctx.obj.get("session")))
+
+
+@main.command()
+@click.argument("shell", type=click.Choice(["bash", "zsh", "fish"]))
+def completion(shell):
+    """Print the shell completion script, e.g. `eval "$(scele completion zsh)"`."""
+    from click.shell_completion import get_completion_class
+    cls = get_completion_class(shell)
+    click.echo(cls(main, {}, "scele", "_SCELE_COMPLETE").source())
+
+
+@main.command()
 @click.option("-u", "--username", help="SCELE username (else prompted, or $SCELE_USERNAME).")
 @click.option("-p", "--password", help="SCELE password (else prompted, or $SCELE_PASSWORD). "
                                        "Avoid on the command line; prefer the prompt or env var.")
@@ -194,7 +259,7 @@ def category_courses(ctx, category_id):
 
 
 @main.command()
-@click.argument("course_id")
+@click.argument("course_id", type=COURSE)
 @click.pass_context
 def course(ctx, course_id):
     """Show a course outline (sections and activities)."""
@@ -203,7 +268,7 @@ def course(ctx, course_id):
 
 
 @main.command("course-detail")
-@click.argument("course_id")
+@click.argument("course_id", type=COURSE)
 @click.pass_context
 def course_detail(ctx, course_id):
     """Show course metadata: category, dates, teachers, summary."""
@@ -212,7 +277,7 @@ def course_detail(ctx, course_id):
 
 
 @main.command()
-@click.argument("course_id")
+@click.argument("course_id", type=COURSE)
 @click.pass_context
 def people(ctx, course_id):
     """List the people enrolled in a course."""
@@ -221,7 +286,7 @@ def people(ctx, course_id):
 
 
 @main.command()
-@click.argument("course_id")
+@click.argument("course_id", type=COURSE)
 @click.pass_context
 def grades(ctx, course_id):
     """Show your grade items for a course."""
@@ -229,8 +294,54 @@ def grades(ctx, course_id):
     _out(ctx, _guard(lambda: api.grades(s, course_id)))
 
 
+@main.command("grade-summary")
+@click.argument("course_id", type=COURSE)
+@click.option("--target", type=click.FloatRange(0, 100),
+              help="Final percentage you want; shows the average you still need on ungraded work.")
+@click.pass_context
+def grade_summary(ctx, course_id, target):
+    """Weighted running grade for a course, and what you still need to hit a target."""
+    s = _session(ctx)
+    _out(ctx, _guard(lambda: api.grade_summary(s, course_id, target)))
+
+
+@main.command()
+@click.argument("course_id", type=COURSE)
+@click.pass_context
+def quizzes(ctx, course_id):
+    """List a course's quizzes with open/close times, attempts and best grade."""
+    s = _session(ctx)
+    _out(ctx, _guard(lambda: api.quizzes(s, course_id)))
+
+
+@main.command()
+@click.argument("query", nargs=-1, required=True)
+@click.option("--course", "course_id", type=COURSE, help="Limit the search to one course.")
+@click.option("--forums", "with_forums", is_flag=True,
+              help="Also search forum discussion titles (slower: one request per forum).")
+@click.pass_context
+def search(ctx, query, course_id, with_forums):
+    """Search activities, assignments (incl. instructions) and optionally forums."""
+    s = _session(ctx)
+    _out(ctx, _guard(lambda: api.search(s, " ".join(query), course_id, with_forums)))
+
+
+@main.command()
+@click.argument("span", default="1d")
+@click.pass_context
+def since(ctx, span):
+    """Everything that changed in the last SPAN (e.g. 90m, 12h, 2d, 1w) across all courses."""
+    from .textutil import parse_span
+    try:
+        seconds = parse_span(span)
+    except ValueError as e:
+        raise click.BadParameter(str(e), param_hint="SPAN")
+    s = _session(ctx)
+    _out(ctx, _guard(lambda: api.since(s, seconds)))
+
+
 @main.command("course-updates")
-@click.argument("course_id")
+@click.argument("course_id", type=COURSE)
 @click.option("--since-days", default=7, show_default=True, help="Look back this many days.")
 @click.pass_context
 def course_updates(ctx, course_id, since_days):
@@ -250,13 +361,36 @@ def deadlines(ctx, days, limit):
 
 
 @main.command()
+@click.option("--days", default=3, show_default=True, help="Look-ahead window in days.")
+@click.option("--limit", default=25, show_default=True, help="Max deadlines to consider.")
+@click.pass_context
+def today(ctx, days, limit):
+    """One-screen briefing: deadlines, unsubmitted assignments, unread notifications."""
+    s = _session(ctx)
+    _out(ctx, _guard(lambda: api.today(s, days, limit)))
+
+
+@main.command()
 @click.option("--days-back", default=7, show_default=True)
 @click.option("--days-ahead", default=30, show_default=True)
+@click.option("--ical", "ical_path", metavar="PATH",
+              help="Write an .ics file instead of listing events ('-' prints it to stdout).")
 @click.pass_context
-def calendar(ctx, days_back, days_ahead):
+def calendar(ctx, days_back, days_ahead, ical_path):
     """List calendar events (classes, custom events, deadlines)."""
     s = _session(ctx)
-    _out(ctx, _guard(lambda: api.calendar(s, days_back, days_ahead)))
+    events = _guard(lambda: api.calendar(s, days_back, days_ahead))
+    if not ical_path:
+        _out(ctx, events)
+        return
+    from .ical import build
+    text = build(events)
+    if ical_path == "-":
+        sys.stdout.write(text)
+        return
+    Path(ical_path).write_text(text, encoding="utf-8", newline="")
+    _out(ctx, {"ok": True, "action": "calendar-ical", "path": str(Path(ical_path)),
+               "events": text.count("BEGIN:VEVENT")})
 
 
 @main.command()
@@ -269,7 +403,7 @@ def notifications(ctx, limit):
 
 
 @main.command()
-@click.argument("course_id")
+@click.argument("course_id", type=COURSE)
 @click.pass_context
 def forums(ctx, course_id):
     """List the forums in a course."""
@@ -297,7 +431,7 @@ def thread(ctx, discussion_id):
 
 
 @main.command()
-@click.argument("course_id")
+@click.argument("course_id", type=COURSE)
 @click.pass_context
 def assignments(ctx, course_id):
     """List assignments in a course."""
@@ -329,18 +463,42 @@ def assignment_detail(ctx, ref):
 @click.option("--file", "file_path", type=click.Path(exists=True, dir_okay=False),
               help="Local file to upload as the submission.")
 @click.option("--draft", is_flag=True, help="Save as a draft; do not submit for grading.")
+@click.option("--dry-run", is_flag=True,
+              help="Show deadline state and what would be replaced, then stop without submitting.")
 @click.option("--yes", is_flag=True, help="Skip the confirmation prompt.")
 @click.pass_context
-def submit(ctx, ref, text, file_path, draft, yes):
+def submit(ctx, ref, text, file_path, draft, dry_run, yes):
     """Submit online text or a file to an assignment (id or cmid)."""
     if bool(text) == bool(file_path):
         fail("pass exactly one of --text or --file", code="request_failed")
     what = "text" if text else f"file {file_path}"
     final = not draft
+    s = _session(ctx)
+    if dry_run:
+        preview = _guard(lambda: api.submit_preview(s, ref, text, file_path))
+        _out(ctx, {"ok": True, "action": "submit", "dry_run": True, **preview})
+        return
     if not yes:
         verb = "submit for grading" if final else "save as draft"
+        try:
+            p = api.submit_preview(s, ref, text, file_path)
+        except NotAuthenticatedError as e:
+            fail(str(e), code="not_authenticated")
+        except Exception as e:  # noqa: BLE001 - the preview is advisory, never a blocker
+            click.echo(f"(could not check deadline or existing submission: {e})", err=True)
+            p = None
+        if p:
+            click.echo(f"{p['assignment']}: due {p['due'] or 'n/a'} "
+                       f"({p['due_in'] or 'no deadline'})", err=True)
+            if p["past_cutoff"]:
+                click.echo("WARNING: the cutoff date has passed; SCELE will likely reject this.",
+                           err=True)
+            elif p["overdue"]:
+                click.echo("WARNING: past the due date (late submission).", err=True)
+            if p["will_replace"]:
+                click.echo(f"WARNING: replaces your existing submission ({p['existing_status']}: "
+                           f"{', '.join(p['existing_files']) or 'online text'}).", err=True)
         click.confirm(f"{verb.capitalize()}: {what} -> assignment {ref}?", abort=True, err=True)
-    s = _session(ctx)
     if text:
         res = _guard(lambda: api.submit_text(s, ref, text, final))
     else:
@@ -349,7 +507,7 @@ def submit(ctx, ref, text, file_path, draft, yes):
 
 
 @main.command()
-@click.argument("course_id")
+@click.argument("course_id", type=COURSE)
 @click.pass_context
 def resources(ctx, course_id):
     """List downloadable file/folder resources in a course."""
@@ -366,7 +524,7 @@ def announcements(ctx):
 
 
 @main.command()
-@click.argument("course_id")
+@click.argument("course_id", type=COURSE)
 @click.option("--instance", default=None, help="Self-enrol instance id (optional).")
 @click.option("--key", default="", help="Enrolment key, if the course requires one.")
 @click.pass_context
@@ -432,6 +590,29 @@ def download(ctx, target, out_dir, force):
 
 
 @main.command()
+@click.argument("course_ids", nargs=-1, type=COURSE)
+@click.option("-o", "--out-dir", default="scele-files", show_default=True,
+              type=click.Path(file_okay=False), help="Folder to mirror resources into.")
+@click.option("--dry-run", is_flag=True, help="List what would be downloaded without writing files.")
+@click.pass_context
+def sync(ctx, course_ids, out_dir, dry_run):
+    """Mirror course resources into a folder; only new or changed files are fetched."""
+    from . import sync as _sync
+    s = _session(ctx)
+    _out(ctx, _guard(lambda: _sync.sync(s, list(course_ids), Path(out_dir), dry_run)))
+
+
+@main.command()
+@click.option("--allow-writes", is_flag=True,
+              help="Also expose state-changing commands (post, reply, submit, enrol, subscribe, "
+                   "sync, download). Off by default.")
+def mcp(allow_writes):
+    """Run an MCP server on stdio so AI clients can call scele commands as tools."""
+    from .mcp import serve
+    serve(main, allow_writes)
+
+
+@main.command()
 def tui():
     """Launch the interactive TUI.
 
@@ -447,6 +628,37 @@ def tui():
         )
     app = SceleApp()
     app.run()
+
+
+@main.group("alias", context_settings={"help_option_names": ["-h", "--help"]})
+def alias():
+    """Save short names for courses, e.g. `scele alias set pbp 4234`, then `scele grades pbp`."""
+
+
+@alias.command("set")
+@click.argument("name")
+@click.argument("course", type=COURSE)
+@click.pass_context
+def alias_set(ctx, name, course):
+    """Point NAME at a course (id, existing alias, or enrolled-course name fragment)."""
+    _guard(lambda: _aliases.set_alias(name, course))
+    _out(ctx, {"ok": True, "action": "alias-set", "name": name.lower(), "course_id": course})
+
+
+@alias.command("ls")
+@click.pass_context
+def alias_ls(ctx):
+    """List saved aliases."""
+    _out(ctx, [{"name": k, "course_id": v} for k, v in sorted(_aliases.load().items())])
+
+
+@alias.command("rm")
+@click.argument("name")
+@click.pass_context
+def alias_rm(ctx, name):
+    """Delete an alias."""
+    _guard(lambda: _aliases.remove(name))
+    _out(ctx, {"ok": True, "action": "alias-rm", "name": name.lower()})
 
 
 @main.group("watch", cls=_WatchGroup,
@@ -468,16 +680,19 @@ def watch():
 @click.option("--webhook", "webhooks", multiple=True, help="Webhook URL to POST changes to (repeatable).")
 @click.option("--webhook-header", "headers", multiple=True,
               help="Header for webhook requests, 'Key: Value' (repeatable).")
+@click.option("--notify", "notify", multiple=True, metavar="TARGET",
+              help="Push changes to discord:<webhook-url>, telegram:<bot-token>:<chat-id>, "
+                   "ntfy:<topic-or-url>, or desktop (repeatable). Stored in the watch config.")
 @click.option("--on", type=click.Choice(["start", "change"]), default="change", show_default=True,
               help="Fire the webhook on the first capture too, or only on later changes.")
 @click.option("-d", "--detach", is_flag=True, help="Run in the background.")
 @click.pass_context
-def watch_start(ctx, command, name, interval, webhooks, headers, on, detach):
+def watch_start(ctx, command, name, interval, webhooks, headers, notify, on, detach):
     """Start watching COMMAND (any scele subcommand with its arguments)."""
     wname = name or "-".join(command) or "watch"
     cfg = _guard(lambda: _watch.create(
         wname, list(command), interval=interval,
-        webhooks=list(webhooks), headers=list(headers), on=on))
+        webhooks=list(webhooks), headers=list(headers), on=on, notify=list(notify)))
     if detach:
         spawned = _guard(lambda: _watch.spawn(wname))
         _out(ctx, {"ok": True, "action": "watch", "name": wname, "detached": True,

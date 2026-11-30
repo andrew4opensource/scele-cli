@@ -4,7 +4,7 @@ icon: lucide/terminal
 
 # Commands
 
-All 31 commands, grouped by what they touch. Every page lists the arguments, the options, an example, the output, and the exact shape of the JSON that comes back.
+All 42 commands, grouped by what they touch. Every page lists the arguments, the options, an example, the output, and the exact shape of the JSON that comes back.
 
 !!! tip "Read the manifest instead of this page"
 
@@ -18,6 +18,7 @@ All 31 commands, grouped by what they touch. Every page lists the arguments, the
 | [`login`](account/login.md) | Log in with your SCELE username and password and store a web-service token. |  |
 | [`whoami`](account/whoami.md) | Report whether the stored token is valid and who it belongs to. |  |
 | [`logout`](account/logout.md) | Delete the stored web-service token. |  |
+| [`profiles`](account/profiles.md) | List stored accounts (profiles) and which one is active. |  |
 
 ## Courses
 
@@ -28,12 +29,17 @@ All 31 commands, grouped by what they touch. Every page lists the arguments, the
 | [`course-detail`](courses/course-detail.md) | Show course metadata: category, dates, teachers, summary. |  |
 | [`people`](courses/people.md) | List the people enrolled in a course. |  |
 | [`grades`](courses/grades.md) | Show your grade items for a course. |  |
+| [`grade-summary`](courses/grade-summary.md) | Weighted running grade for a course, and what you still need to hit a target. |  |
+| [`quizzes`](courses/quizzes.md) | List a course's quizzes with open/close times, attempts and best grade. |  |
+| [`search`](courses/search.md) | Search activities, assignments (incl. instructions) and optionally forums. |  |
 | [`course-updates`](courses/course-updates.md) | Show what changed in a course recently. |  |
 
 ## Planning
 
 | Command | What it does | |
 | --- | --- | --- |
+| [`today`](planning/today.md) | One-screen briefing: deadlines, unsubmitted assignments, unread notifications. |  |
+| [`since`](planning/since.md) | Everything that changed in the last SPAN (e.g. 90m, 12h, 2d, 1w) across all courses. |  |
 | [`deadlines`](planning/deadlines.md) | List upcoming deadlines across all your courses. |  |
 | [`calendar`](planning/calendar.md) | List calendar events (classes, custom events, deadlines). |  |
 | [`notifications`](planning/notifications.md) | Show your recent SCELE notifications. |  |
@@ -72,6 +78,7 @@ All 31 commands, grouped by what they touch. Every page lists the arguments, the
 | --- | --- | --- |
 | [`resources`](files/resources.md) | List downloadable file/folder resources in a course. |  |
 | [`download`](files/download.md) | Download a resource cmid or a pluginfile URL. |  |
+| [`sync`](files/sync.md) | Mirror course resources into a folder; only new or changed files are fetched. | **write**{ .cmd-write title="writes files locally" } |
 
 ## Announcements
 
@@ -84,6 +91,10 @@ All 31 commands, grouped by what they touch. Every page lists the arguments, the
 | Command | What it does | |
 | --- | --- | --- |
 | [`schema`](tools/schema.md) | Print a machine-readable manifest of all commands and I/O shapes. |  |
+| [`alias`](tools/alias.md) | Save short names for courses. |  |
+| [`doctor`](tools/doctor.md) | Check install, config, network reachability and the stored token. |  |
+| [`completion`](tools/completion.md) | Print the shell completion script. |  |
+| [`mcp`](tools/mcp.md) | Run an MCP server on stdio so AI clients can call scele commands as tools. |  |
 | [`tui`](tools/tui.md) | Launch the interactive TUI. |  |
 | [`watch`](tools/watch.md) | Re-run a command on an interval and report exact line-level output changes. |  |
 
@@ -92,10 +103,12 @@ All 31 commands, grouped by what they touch. Every page lists the arguments, the
 | Flag | Effect |
 | --- | --- |
 | `-c`, `--compact` | Single-line JSON. Goes **before** the subcommand. |
-| `-f`, `--format` | `auto` (default), `json`, `yaml`, or `table`. |
+| `-f`, `--format` | `auto` (default), `json`, `yaml`, `table`, or `md` (Markdown). |
+| `--profile` | Use a named account (also `SCELE_PROFILE`). Goes **before** the subcommand. |
 | `--version` | Print the version and exit. |
 | `--help` | Print help for the CLI or any subcommand. |
 
 Every command prints exactly one JSON document to stdout (a table on a terminal, or plain
 JSON when piped), and on failure prints `{"ok": false, "error": <code>, "message": ...}`
-to stderr and exits 1.
+to stderr and exits 1. The exceptions are `completion` (a shell script), `calendar --ical -`
+(raw `.ics`), `mcp` (a JSON-RPC stream) and a foreground `watch` (one event per line).

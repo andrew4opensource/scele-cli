@@ -40,6 +40,20 @@ for the old scraping implementation and is no longer a dependency of anything he
     reboot persistence. A watch exists only while running: when its loop ends it deletes
     its own directory, and `watch ls` prunes any watch whose process is gone. CLI surface
     is the `watch` group in `cli.py` (`ls`, `run`, `rm`, `clear`, `rename`, `logs`).
+    `--notify discord:|telegram:|ntfy:|desktop` presets live here too (`parse_notify`,
+    `send_notification`); targets are validated at `create` and the event log never records
+    the URL/token. A watch stores the `--profile` it was created under and re-runs as it.
+  - `sync.py` — `scele sync`: mirrors course resources into a folder, tracked by a
+    `.scele-sync.json` manifest (size + `timemodified`) so only new/changed files download.
+  - `ical.py` — `calendar --ical`: RFC 5545 text from `CalendarEvent`s (parses the WIB string
+    back with `textutil.parse_wib`).
+  - `aliases.py` — `aliases.json` store. `cli.COURSE` is a click `ParamType` used by every
+    course-id argument: digits pass through, then alias lookup, then `api.resolve_course`
+    (shortname/name fragment over enrolled courses; ambiguous → error).
+  - `doctor.py` — `scele doctor` checks (never raises; `ok` reflects required checks only).
+  - `mcp.py` — `scele mcp`: dependency-free stdio MCP server. Tools are generated from the
+    click group (so new commands appear automatically); `NEVER`/`WRITES` sets decide what is
+    hidden. Calls run in-process via `group.main(...)`; positionals follow `--`.
   - `update.py` — `scele update [VERSION] [--check] [--force]`: resolves a GitHub release tag
     and reinstalls via the detected method (`binary` re-runs `install-bin.sh`/`.ps1` — detached
     on Windows since the running exe can't be replaced; `pipx`; `pip`; `npm`). A source checkout
@@ -47,7 +61,9 @@ for the old scraping implementation and is no longer a dependency of anything he
     Then refreshes any installed skill (`~/.claude/skills/scele/`, `./.claude/skills/scele/`)
     from the same tag's SKILL.md; a skill failure lands in `skill_error`, it never fails the update.
   - `config.py` — token store. `~/.config/scele/token.json` (or `$XDG_CONFIG_HOME`) on Unix,
-    `%APPDATA%\scele\` on Windows; override with `SCELE_CONFIG_DIR`. Base URL: `SCELE_BASE_URL`.
+    `%APPDATA%\scele\` on Windows; override with `SCELE_CONFIG_DIR`. `--profile NAME` /
+    `SCELE_PROFILE` switches to `profiles/<name>/token.json` (`token_path()`, never `TOKEN_PATH`
+    directly). Base URL: `SCELE_BASE_URL`.
     WS short name: `SCELE_WS_SERVICE` (default `moodle_mobile_app`).
 - `__version__` in `src/scele/__init__.py` is the **single version source**; `pyproject.toml`
   reads it via `[tool.hatch.version]`. Bump it only through `scripts/release.sh <version>`.
@@ -76,6 +92,10 @@ for the old scraping implementation and is no longer a dependency of anything he
 - Every command prints **exactly one JSON document to stdout** via `output.emit`. The sole
   exception: a **foreground** `scele watch <cmd>` streams newline-delimited JSON events
   (one `WatchEvent` doc per line). `watch ls/run/rm/rename/logs` stay single-document.
+- Other exceptions, all non-JSON by nature: `completion <shell>` prints a shell script,
+  `calendar --ical -` prints raw `.ics`, `mcp` speaks JSON-RPC on stdout until stdin closes.
+  `calendar --ical PATH` and everything else stay single-document.
+- `-f md` renders Markdown (`output._md`); `-c` still forces compact JSON.
 - Errors go to **stderr** as `{"ok": false, "error": <code>, "message": ...}` via `output.fail`, exit 1.
   Codes: `not_authenticated`, `login_failed`, `request_failed`, `watch_not_found`.
 - Prompts and notices go to stderr, never stdout.
@@ -97,7 +117,14 @@ make binary         # scripts/build-binary.sh -> dist/scele
 - Write ops (`enrol`, `post`, `reply`, `subscribe`, `submit`) call state-changing WS functions.
   `post`/`reply`/`submit` require `--yes` or a TTY prompt.
 - When you add/rename a command, update `RETURNS` and `EXAMPLES` in `schema.py`
-  (`tests/test_schema.py` enforces both), the command list in `skills/scele/SKILL.md`, and `README.md`.
+  (`tests/test_schema.py` enforces both), the command list in `skills/scele/SKILL.md`,
+  `AGENTS.md.bak`, `README.md`, `ENDPOINTS.md`, and the page + nav entry under
+  `website/docs/commands/` (`index.md` count too). `scele mcp` picks the command up
+  automatically; add it to `mcp.WRITES` if it changes state, or `mcp.NEVER` if it is
+  interactive/long-running.
+- Course-id arguments should use `type=COURSE` so aliases and name fragments work.
+- New dataclass fields must be additive with defaults: `watch` diffs the JSON output, and
+  consumers parse it.
 
 ## Notes
 

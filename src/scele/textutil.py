@@ -5,6 +5,7 @@ seconds for every timestamp. These turn both into the human strings the CLI has
 always emitted.
 """
 
+import calendar
 import html as _html
 import re
 import time
@@ -40,6 +41,16 @@ def wib(epoch: int | float | None) -> str:
     return time.strftime("%Y-%m-%d %H:%M", time.gmtime(int(epoch) + _WIB)) + " WIB"
 
 
+def parse_wib(text: str | None) -> int | None:
+    if not text:
+        return None
+    try:
+        parsed = time.strptime(text.replace("WIB", "").strip(), "%Y-%m-%d %H:%M")
+    except ValueError:
+        return None
+    return calendar.timegm(parsed) - _WIB
+
+
 def duration(seconds: int | float | None) -> str:
     """Seconds → a short human string, e.g. '40 mins', '1h 30m'. '' when 0/unset."""
     if not seconds:
@@ -50,6 +61,13 @@ def duration(seconds: int | float | None) -> str:
     if s >= 3600:
         return f"{s // 3600}h {(s % 3600) // 60}m"
     return f"{s // 60} mins" if s % 60 == 0 else f"{s // 60}m {s % 60}s"
+
+
+def parse_span(text: str) -> int:
+    m = re.fullmatch(r"\s*(\d+)\s*([mhdw])\s*", text or "")
+    if not m:
+        raise ValueError(f"bad duration {text!r}: use a number plus m, h, d or w (e.g. 2d)")
+    return int(m.group(1)) * {"m": 60, "h": 3600, "d": 86400, "w": 604800}[m.group(2)]
 
 
 def until(epoch: int | float | None) -> str:

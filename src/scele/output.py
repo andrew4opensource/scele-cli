@@ -16,13 +16,13 @@ import click
 
 from .models import (
     Activity, Announcement, AssignmentInfo, AssignmentStatus, CalendarEvent, Category,
-    Course, CourseDetail, Deadline, Discussion, Grade, Notification, Person, Post,
-    Resource, Section,
+    Change, Course, CourseDetail, Deadline, Digest, Discussion, Grade, GradeSummary,
+    Notification, Person, Post, QuizInfo, Resource, SearchHit, Section,
 )
 
 _FLAT_MODELS = (
     Course, Category, Discussion, Activity, Resource, Person, Deadline,
-    CalendarEvent, Notification, Grade, AssignmentInfo,
+    CalendarEvent, Notification, Grade, AssignmentInfo, QuizInfo, SearchHit, Change,
 )
 
 try:  # optional dependency
@@ -298,8 +298,23 @@ def _assignment(a: AssignmentStatus) -> None:
                        + click.style(f.get("url", ""), dim=True))
 
 
+def _digest(d: Digest) -> None:
+    _echo(click.style(f"Next {d.window_days} days", bold=True, fg="cyan"))
+    _echo()
+    _echo(click.style(f"▸ Needs action ({len(d.pending)})", bold=True))
+    _table(d.pending)
+    _echo()
+    _echo(click.style(f"▸ Deadlines ({len(d.deadlines)})", bold=True))
+    _table([_plain(x) for x in d.deadlines])
+    _echo()
+    _echo(click.style(f"▸ Unread notifications ({len(d.unread_notifications)})", bold=True))
+    _table([_plain(x) for x in d.unread_notifications])
+
+
 def _render(obj) -> None:
-    if isinstance(obj, list) and obj and all(isinstance(x, Section) for x in obj):
+    if isinstance(obj, Digest):
+        _digest(obj)
+    elif isinstance(obj, list) and obj and all(isinstance(x, Section) for x in obj):
         _sections(obj)
     elif isinstance(obj, list) and obj and all(isinstance(x, Post) for x in obj):
         _posts(obj)
@@ -307,7 +322,7 @@ def _render(obj) -> None:
         _announcements(obj)
     elif isinstance(obj, AssignmentStatus):
         _assignment(obj)
-    elif isinstance(obj, (CourseDetail, AssignmentInfo)):
+    elif isinstance(obj, (CourseDetail, AssignmentInfo, GradeSummary)):
         _kv(_plain(obj))
     elif isinstance(obj, list) and obj and all(isinstance(x, _FLAT_MODELS) for x in obj):
         _table([_plain(x) for x in obj])
@@ -325,12 +340,77 @@ def _render(obj) -> None:
         _echo(str(obj))
 
 
+# ---------------------------------------------------------------- markdown
+
+def _cell(v) -> str:
+    return _fmt(v).replace("|", "\\|").replace("\n", "<br>")
+
+
+def _md_table(rows: list[dict]) -> str:
+    if not rows:
+        return "_(empty)_"
+    keys: list[str] = []
+    for r in rows:
+        for k in r:
+            if k not in keys:
+                keys.append(k)
+    lines = ["| " + " | ".join(keys) + " |", "|" + " --- |" * len(keys)]
+    lines += ["| " + " | ".join(_cell(r.get(k, "")) for k in keys) + " |" for r in rows]
+    return "\n".join(lines)
+
+
+def _md_kv(d: dict) -> str:
+    if not d:
+        return "_(empty)_"
+    return "\n".join(f"- **{k}**: {_fmt(v)}".replace("\n", " ") for k, v in d.items())
+
+
+def _md(obj) -> str:
+    if isinstance(obj, Digest):
+        return "\n\n".join([
+            f"# Next {obj.window_days} days",
+            f"## Needs action ({len(obj.pending)})\n\n{_md_table(obj.pending)}",
+            f"## Deadlines ({len(obj.deadlines)})\n\n{_md_table([_plain(x) for x in obj.deadlines])}",
+            f"## Unread notifications ({len(obj.unread_notifications)})\n\n"
+            f"{_md_table([_plain(x) for x in obj.unread_notifications])}",
+        ])
+    if isinstance(obj, list) and obj and all(isinstance(x, Section) for x in obj):
+        parts = []
+        for sec in obj:
+            acts = "\n".join(f"- [{a.type}] {a.name} (`{a.cmid}`)" for a in sec.activities)
+            parts.append(f"## {sec.name or '(unnamed section)'}\n\n"
+                         + (f"{sec.summary}\n\n" if sec.summary else "") + (acts or "_(none)_"))
+        return "\n\n".join(parts)
+    if isinstance(obj, list) and obj and all(isinstance(x, (Post, Announcement)) for x in obj):
+        parts = []
+        for p in obj:
+            if isinstance(p, Post):
+                head = f"### {p.subject or '(no subject)'} — {p.author} ({p.created})"
+                body = p.body
+            else:
+                head = f"### {p.subject} — {p.author} ({p.date})"
+                body = p.body + (f"\n\n{p.permalink}" if p.permalink else "")
+            quoted = "\n".join(f"> {ln}" if ln.strip() else ">" for ln in body.splitlines())
+            parts.append(f"{head}\n\n{quoted}")
+        return "\n\n".join(parts)
+    if isinstance(obj, AssignmentStatus):
+        files = "\n".join(f"- [{f.get('name', '')}]({f.get('url', '')})" for f in obj.files)
+        return f"# {obj.name}\n\n{_md_kv(obj.fields)}" + (f"\n\n## Files\n\n{files}" if files else "")
+    if isinstance(obj, list):
+        rows = [_plain(x) for x in obj]
+        if all(isinstance(r, dict) for r in rows):
+            return _md_table(rows)
+        return "\n".join(f"- {_fmt(x)}" for x in obj)
+    data = _plain(obj)
+    return _md_kv(data) if isinstance(data, dict) else str(data)
+
+
 # ---------------------------------------------------------------- entry
 
 def emit(obj, fmt: str = "auto", compact: bool = False) -> None:
     """Render obj as one document.
 
-    fmt: "auto" (table on a terminal, JSON otherwise), "json", "yaml", or "table".
+    fmt: "auto" (table on a terminal, JSON otherwise), "json", "yaml", "table", or "md".
     compact: single-line JSON; implies fmt="json".
     """
     if compact:
@@ -338,7 +418,9 @@ def emit(obj, fmt: str = "auto", compact: bool = False) -> None:
     if fmt == "auto":
         fmt = "table" if sys.stdout.isatty() else "json"
 
-    if fmt == "table":
+    if fmt == "md":
+        click.echo(_md(obj))
+    elif fmt == "table":
         _render(obj)
     elif fmt == "yaml":
         _emit_yaml(_plain(obj))

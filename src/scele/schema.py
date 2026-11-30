@@ -14,12 +14,15 @@ RETURNS: dict[str, str] = {
     "whoami": "{ok: bool, authenticated: bool, base_url: string, user: string, "
               "userid: integer, username: string, token: object}",
     "courses": "Course[]",
+    "profiles": "{name: string, active: bool, username: string}[]",
     "course-detail": "CourseDetail",
     "people": "Person[]",
     "grades": "Grade[]",
     "course-updates": "{course_id, since_days, updated: {cmid, module, changed}[]}",
     "deadlines": "Deadline[]",
-    "calendar": "CalendarEvent[]",
+    "today": "Digest",
+    "calendar": "CalendarEvent[]; with --ical PATH: ActionResult & {path, events}; "
+                "with --ical - the raw .ics text is written to stdout (not JSON)",
     "notifications": "Notification[]",
     "categories": "Category[]",
     "category": "Course[]",
@@ -30,7 +33,9 @@ RETURNS: dict[str, str] = {
     "assignments": "AssignmentInfo[]",
     "assignment": "AssignmentStatus",
     "assignment-detail": "AssignmentInfo",
-    "submit": "ActionResult & {stage: string, warnings: object[]}",
+    "submit": "ActionResult & {stage: string, warnings: object[]}; with --dry-run: "
+              "ActionResult & {dry_run: true, assignment, due, due_in, overdue, past_cutoff, "
+              "existing_status, existing_files, will_replace, payload}",
     "resources": "Resource[]",
     "announcements": "Announcement[]",
     "enrol": "ActionResult",
@@ -38,6 +43,9 @@ RETURNS: dict[str, str] = {
     "post": "ActionResult & {url: string}",
     "reply": "ActionResult & {url: string}",
     "download": "ActionResult & {path: string}",
+    "sync": "ActionResult & {dest: string, dry_run: bool, courses: integer, new: integer, "
+            "updated: integer, unchanged: integer, errors: integer, "
+            "files: {course, section, file, size, status, path}[]}",
     "skill": "ActionResult & {path: string, scope: string}",
     "update": "ActionResult & {method: string, current: string, target: string, updated: bool, "
               "update_available?: bool, pending?: bool, skill_updated?: string[], skill_error?: string}",
@@ -48,6 +56,16 @@ RETURNS: dict[str, str] = {
              "rm/rename -> ActionResult; clear -> ActionResult & {removed: string[]}; "
              "logs -> WatchEvent[]. A stopped watch is deleted, not kept. "
              "A foreground `watch <cmd>` streams newline-delimited WatchEvent docs.",
+    "grade-summary": "GradeSummary",
+    "quizzes": "QuizInfo[]",
+    "search": "SearchHit[]",
+    "since": "Change[]",
+    "mcp": "serves MCP JSON-RPC over stdio until stdin closes (no JSON document); "
+           "read-only tools unless --allow-writes",
+    "doctor": "{ok: bool, checks: {name, ok, detail, required}[]}",
+    "completion": "raw shell script on stdout (not JSON); pipe into `eval` or a file",
+    "alias": "subcommands: set <name> <course> -> ActionResult & {name, course_id}; "
+             "ls -> {name, course_id}[]; rm <name> -> ActionResult",
     "schema": "this document",
 }
 
@@ -56,11 +74,13 @@ EXAMPLES: dict[str, str] = {
     "logout": "scele logout",
     "whoami": "scele whoami",
     "courses": "scele courses",
+    "profiles": "scele --profile alt login && scele --profile alt courses",
     "course-detail": "scele course-detail 4234",
     "people": "scele people 4234",
     "grades": "scele grades 4234",
     "course-updates": "scele course-updates 4234 --since-days 14",
     "deadlines": "scele deadlines --days 14",
+    "today": "scele today --days 3",
     "calendar": "scele calendar --days-ahead 30",
     "notifications": "scele notifications --limit 20",
     "categories": "scele categories --id 31",
@@ -72,7 +92,7 @@ EXAMPLES: dict[str, str] = {
     "assignments": "scele assignments 4234",
     "assignment": "scele assignment 222043",
     "assignment-detail": "scele assignment-detail 222043",
-    "submit": "scele submit 55010 --text 'my answer' --yes",
+    "submit": "scele submit 55010 --file report.pdf --dry-run",
     "resources": "scele resources 4234",
     "announcements": "scele announcements",
     "enrol": "scele enrol 4128 --key secret",
@@ -80,10 +100,20 @@ EXAMPLES: dict[str, str] = {
     "post": "scele post 17474 --subject 'Hi' --message 'Hello' --yes",
     "reply": "scele reply 553756 --message 'Thanks' --yes",
     "download": "scele download 222038 -o ./dl",
+    "sync": "scele sync 4234 -o ~/scele --dry-run",
     "skill": "scele skill [--project] [--uninstall]",
     "update": "scele update [VERSION] [--check]",
     "tui": "scele tui",
-    "watch": "scele watch deadlines --interval 600 --webhook https://hooks.example/x -d",
+    "grade-summary": "scele grade-summary pbp --target 80",
+    "quizzes": "scele quizzes 4234",
+    "search": "scele search rekursi --course pbp --forums",
+    "since": "scele since 2d",
+    "mcp": "scele mcp   # then add it to your MCP client as a stdio server",
+    "doctor": "scele doctor",
+    "completion": "eval \"$(scele completion zsh)\"",
+    "alias": "scele alias set pbp 4234 && scele grades pbp",
+    "watch": "scele watch deadlines --interval 600 --notify ntfy:my-topic "
+             "--webhook https://hooks.example/x -d",
 }
 
 _PY_TO_JSON = {str: "string", int: "integer", float: "number", bool: "boolean", dict: "object"}
@@ -152,11 +182,14 @@ def build(group) -> dict:
         "base_url": base_url(),
         "output_contract": {
             "stdout": "exactly one logical document per invocation; table on a terminal, "
-                      "plain JSON when piped/redirected (or with -f json/yaml/table)",
+                      "plain JSON when piped/redirected (or with -f json/yaml/table/md)",
             "stderr": "on failure: {\"ok\": false, \"error\": <code>, \"message\": <text>}",
             "exit_code": "0 on success, 1 on any error",
-            "format_flag": "-f / --format: auto (default), json, yaml, table",
+            "format_flag": "-f / --format: auto (default), json, yaml, table, md",
             "compact_flag": "-c / --compact (before the subcommand) for single-line JSON",
+            "profile_flag": "--profile NAME / SCELE_PROFILE (before the subcommand) selects a stored account",
+            "non_json_exceptions": "completion (shell script), calendar --ical - (raw .ics), "
+                                   "mcp (JSON-RPC stream)",
             "note": "`scele schema` itself always prints JSON",
         },
         "auth": {
@@ -171,7 +204,9 @@ def build(group) -> dict:
             "not_authenticated", "login_failed", "request_failed", "watch_not_found",
         ],
         "id_conventions": {
-            "course id": "from `scele courses` / URLs `course/view.php?id=<course>`",
+            "course id": "from `scele courses` / URLs `course/view.php?id=<course>`; "
+                         "course arguments also accept an alias (`scele alias set`) or a unique "
+                         "shortname/name fragment of an enrolled course",
             "cmid (activity/module id)": "from `scele course <id>`; used by assignment/resource",
             "forum id": "activity cmid from `scele forums`/`scele course`; `scele forum` also takes the instance id",
             "discussion id (d)": "from `scele forum <id>` -> `scele thread <d>`",

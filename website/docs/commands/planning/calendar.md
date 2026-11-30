@@ -23,6 +23,11 @@ scele calendar [--days-back <days_back>] [--days-ahead <days_ahead>]
 | --- | --- | --- |
 | `--days-back` | value | Number of days in the past to include. |
 | `--days-ahead` | value | Number of days in the future to include. |
+| `--ical` | path | Write an `.ics` file instead of listing events (`-` prints raw iCalendar to stdout). |
+
+`scele calendar --ical scele.ics` produces a file you can import or subscribe to in Google
+or Apple Calendar. Each event is a 30-minute block at its SCELE time; times are converted
+from WIB to UTC. Re-run it (or put it in cron) to refresh the file.
 
 ## Example
 
