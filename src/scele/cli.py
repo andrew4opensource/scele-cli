@@ -178,6 +178,23 @@ def update(ctx, version, check, force):
 
 
 @main.command()
+@click.pass_context
+def doctor(ctx):
+    """Check install, config, network reachability and the stored token."""
+    from . import doctor as _doctor
+    _out(ctx, _doctor.run(ctx.obj.get("session")))
+
+
+@main.command()
+@click.argument("shell", type=click.Choice(["bash", "zsh", "fish"]))
+def completion(shell):
+    """Print the shell completion script, e.g. `eval "$(scele completion zsh)"`."""
+    from click.shell_completion import get_completion_class
+    cls = get_completion_class(shell)
+    click.echo(cls(main, {}, "scele", "_SCELE_COMPLETE").source())
+
+
+@main.command()
 @click.option("-u", "--username", help="SCELE username (else prompted, or $SCELE_USERNAME).")
 @click.option("-p", "--password", help="SCELE password (else prompted, or $SCELE_PASSWORD). "
                                        "Avoid on the command line; prefer the prompt or env var.")

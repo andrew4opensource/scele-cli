@@ -54,6 +54,8 @@ RETURNS: dict[str, str] = {
              "rm/rename -> ActionResult; clear -> ActionResult & {removed: string[]}; "
              "logs -> WatchEvent[]. A stopped watch is deleted, not kept. "
              "A foreground `watch <cmd>` streams newline-delimited WatchEvent docs.",
+    "doctor": "{ok: bool, checks: {name, ok, detail, required}[]}",
+    "completion": "raw shell script on stdout (not JSON); pipe into `eval` or a file",
     "alias": "subcommands: set <name> <course> -> ActionResult & {name, course_id}; "
              "ls -> {name, course_id}[]; rm <name> -> ActionResult",
     "schema": "this document",
@@ -94,6 +96,8 @@ EXAMPLES: dict[str, str] = {
     "skill": "scele skill [--project] [--uninstall]",
     "update": "scele update [VERSION] [--check]",
     "tui": "scele tui",
+    "doctor": "scele doctor",
+    "completion": "eval \"$(scele completion zsh)\"",
     "alias": "scele alias set pbp 4234 && scele grades pbp",
     "watch": "scele watch deadlines --interval 600 --webhook https://hooks.example/x -d",
 }
