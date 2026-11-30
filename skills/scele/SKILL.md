@@ -4,12 +4,15 @@ description: >-
   Use when the user wants to read or act on SCELE — the Moodle at Fakultas Ilmu Komputer
   Universitas Indonesia (scele.cs.ui.ac.id). Covers listing their courses, browsing the
   course catalog, reading a course outline, course people, grades, upcoming deadlines,
-  calendar and notifications, listing forum discussions and reading threads, checking
-  assignment status/instructions/due dates, submitting text or files to an assignment,
-  listing/downloading course resources, reading announcements, and self-enrolling. Backed
-  by the `scele` CLI, which returns JSON. Triggers: "my scele", "scele courses", "check my
-  assignment on scele", "what's due", "my grades", "read the discussion forum",
-  "submit my assignment", "download the slides from scele".
+  calendar and notifications, a daily briefing, what changed recently, searching courses,
+  quizzes, a running grade and the score needed for a target, listing forum discussions and
+  reading threads, checking assignment status/instructions/due dates, submitting text or
+  files to an assignment, listing/downloading/syncing course resources, exporting deadlines
+  to a calendar file, reading announcements, and self-enrolling. Backed by the `scele` CLI,
+  which returns JSON. Triggers: "my scele", "scele courses", "check my assignment on
+  scele", "what's due", "my grades", "what do I need on the final", "what changed on
+  scele", "read the discussion forum", "submit my assignment", "download the slides from
+  scele", "sync my scele files".
 ---
 
 # scele
@@ -68,13 +71,32 @@ scele thread <d>               -> posts (with parent + depth)
 `assignment <cmid>` / `download <cmid>` take an activity cmid.
 `assignment-detail <ref>` / `submit <ref>` take an assignment ref (instance id *or* cmid).
 
+Every `<id>`/`<course>` argument also accepts a saved alias (`scele alias set pbp 4234`) or
+a unique shortname/name fragment of an enrolled course (`scele grades "berbasis"`); an
+ambiguous fragment errors and lists the candidates, so prefer numeric ids in scripts.
+
 ## Commands
 
-Read-only: `courses`, `course-detail <id>`, `people <id>`, `grades <id>`,
-`course-updates <id>`, `deadlines`, `calendar`, `notifications`, `categories [--id N]`,
-`category <id>`, `course <id>`, `forums <id>`, `forum <id> [--limit N]`, `thread <d>`,
-`assignments <id>`, `assignment <cmid>`, `assignment-detail <ref>`,
-`resources <id>`, `announcements`, `schema`, `whoami`, `logout`.
+Start with `scele today` (deadlines, unsubmitted assignments, unread notifications) or
+`scele since 2d` (what changed) when the user asks what's going on.
+
+Read-only: `today [--days N]`, `since [SPAN]` (m/h/d/w, default 1d), `courses`,
+`course-detail <id>`, `people <id>`, `grades <id>`, `grade-summary <id> [--target PCT]`,
+`quizzes <id>`, `search <words...> [--course C] [--forums]`,
+`course-updates <id>`, `deadlines`, `calendar [--ical PATH]`, `notifications`,
+`categories [--id N]`, `category <id>`, `course <id>`, `forums <id>`, `forum <id> [--limit N]`,
+`thread <d>`, `assignments <id>`, `assignment <cmid>`, `assignment-detail <ref>`,
+`resources <id>`, `announcements`, `schema`, `whoami`, `profiles`, `doctor`, `logout`.
+
+`grade-summary` returns `current_percent` over graded work, `max_possible_percent`, and with
+`--target` the `needed_percent_on_remaining` and `achievable`; check `note` for whether weights
+came from SCELE or were split equally. `calendar --ical PATH` writes an `.ics` file
+(`--ical -` prints raw iCalendar instead of JSON).
+
+Global: `--profile NAME` (or `SCELE_PROFILE`) selects a stored account; `-f md` prints
+Markdown; `scele completion bash|zsh|fish` prints a completion script (not JSON);
+`scele mcp [--allow-writes]` serves the same commands as MCP tools over stdio (not a
+one-shot command; don't call it from a script).
 
 `scele tui` launches an interactive terminal UI over the same data (needs the `[tui]`
 extra: `pipx inject scele-cli textual`); it prints no JSON document.
@@ -87,11 +109,18 @@ reports `current` vs `target`. It also refreshes any installed copy of this skil
 Writes — confirm with the user first; `post`/`reply`/`submit` also need `--yes`:
 `enrol <course> [--key K]`, `subscribe <forum> [--off]`,
 `post <forum> --subject S --message M --yes`, `reply <post> --message M [--subject S] --yes`,
-`submit <ref> (--text T | --file PATH) [--draft] --yes`,
-`download <cmid|pluginfile-url> [-o dir]`.
+`submit <ref> (--text T | --file PATH) [--draft] [--dry-run] --yes`,
+`download <cmid|pluginfile-url> [-o dir]`,
+`sync [courses...] [-o dir] [--dry-run]` (writes files locally; only new/changed ones download),
+`alias set|ls|rm`.
+
+Before submitting, run `submit <ref> ... --dry-run` and show the user the result: it reports
+`due_in`, `overdue`, `past_cutoff`, and `will_replace` (an existing submission would be
+overwritten). It writes nothing.
 
 Watch — re-run any command on an interval and report exact line-level output changes:
-`scele watch <cmd...> [--interval N] [--webhook URL] [--webhook-header 'K: V'] [--on start|change] [-d]`,
+`scele watch <cmd...> [--interval N] [--webhook URL] [--webhook-header 'K: V'] [--notify TARGET] [--on start|change] [-d]`,
+where `TARGET` is `discord:<webhook-url>`, `telegram:<bot-token>:<chat-id>`, `ntfy:<topic>` or `desktop`,
 `scele watch ls`, `scele watch run <name>`, `scele watch logs <name>`,
 `scele watch rm <name>`, `scele watch clear`, `scele watch rename <name> <new>`.
 A foreground `scele watch <cmd>` streams newline-delimited JSON events; `-d` runs it in

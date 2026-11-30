@@ -29,6 +29,7 @@ scele watch
 
 ``` bash
 scele watch deadlines --interval 600 --webhook https://hooks.example/x -d
+scele watch today -d --notify ntfy:my-scele --notify desktop
 ```
 
 ## Output
@@ -54,6 +55,8 @@ subcommands: start -> ActionResult & {name, detached, pid?}; ls -> {name, comman
 - Background watches are **POSIX-only** and do **not** survive a reboot.
 - `--on change` (the default) reports only differences; `--on start` also emits the first snapshot.
 - `--webhook URL` can be repeated; add auth with `--webhook-header 'X-Token: abc'`.
+- `--notify TARGET` (repeatable) pushes a short summary of each change without a relay: `discord:<webhook-url>`, `telegram:<bot-token>:<chat-id>`, `ntfy:<topic-or-url>`, or `desktop` (macOS/Linux). Targets are validated when the watch starts and stored in its config; the event log records only that a notification was sent, never the URL or token.
+- A watch remembers the `--profile` it was started under.
 - Change events carry both the `diff` and the full new `snapshot`, so a webhook receiver needs no state of its own.
 - The management subcommands (`ls`, `run`, `rm`, `clear`, `rename`, `logs`) each print a single document as usual.
 

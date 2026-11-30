@@ -112,7 +112,8 @@ EXAMPLES: dict[str, str] = {
     "doctor": "scele doctor",
     "completion": "eval \"$(scele completion zsh)\"",
     "alias": "scele alias set pbp 4234 && scele grades pbp",
-    "watch": "scele watch deadlines --interval 600 --webhook https://hooks.example/x -d",
+    "watch": "scele watch deadlines --interval 600 --notify ntfy:my-topic "
+             "--webhook https://hooks.example/x -d",
 }
 
 _PY_TO_JSON = {str: "string", int: "integer", float: "number", bool: "boolean", dict: "object"}
@@ -186,6 +187,9 @@ def build(group) -> dict:
             "exit_code": "0 on success, 1 on any error",
             "format_flag": "-f / --format: auto (default), json, yaml, table, md",
             "compact_flag": "-c / --compact (before the subcommand) for single-line JSON",
+            "profile_flag": "--profile NAME / SCELE_PROFILE (before the subcommand) selects a stored account",
+            "non_json_exceptions": "completion (shell script), calendar --ical - (raw .ics), "
+                                   "mcp (JSON-RPC stream)",
             "note": "`scele schema` itself always prints JSON",
         },
         "auth": {
@@ -200,7 +204,9 @@ def build(group) -> dict:
             "not_authenticated", "login_failed", "request_failed", "watch_not_found",
         ],
         "id_conventions": {
-            "course id": "from `scele courses` / URLs `course/view.php?id=<course>`",
+            "course id": "from `scele courses` / URLs `course/view.php?id=<course>`; "
+                         "course arguments also accept an alias (`scele alias set`) or a unique "
+                         "shortname/name fragment of an enrolled course",
             "cmid (activity/module id)": "from `scele course <id>`; used by assignment/resource",
             "forum id": "activity cmid from `scele forums`/`scele course`; `scele forum` also takes the instance id",
             "discussion id (d)": "from `scele forum <id>` -> `scele thread <d>`",

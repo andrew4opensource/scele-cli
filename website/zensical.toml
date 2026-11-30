@@ -17,6 +17,7 @@ nav = [
       { "login" = "commands/account/login.md" },
       { "whoami" = "commands/account/whoami.md" },
       { "logout" = "commands/account/logout.md" },
+      { "profiles" = "commands/account/profiles.md" },
     ] },
     { "Courses" = [
       { "courses" = "commands/courses/courses.md" },
@@ -24,9 +25,14 @@ nav = [
       { "course-detail" = "commands/courses/course-detail.md" },
       { "people" = "commands/courses/people.md" },
       { "grades" = "commands/courses/grades.md" },
+      { "grade-summary" = "commands/courses/grade-summary.md" },
+      { "quizzes" = "commands/courses/quizzes.md" },
+      { "search" = "commands/courses/search.md" },
       { "course-updates" = "commands/courses/course-updates.md" },
     ] },
     { "Planning" = [
+      { "today" = "commands/planning/today.md" },
+      { "since" = "commands/planning/since.md" },
       { "deadlines" = "commands/planning/deadlines.md" },
       { "calendar" = "commands/planning/calendar.md" },
       { "notifications" = "commands/planning/notifications.md" },
@@ -53,12 +59,17 @@ nav = [
     { "Files" = [
       { "resources" = "commands/files/resources.md" },
       { "download" = "commands/files/download.md" },
+      { "sync" = "commands/files/sync.md" },
     ] },
     { "Announcements" = [
       { "announcements" = "commands/announcements/announcements.md" },
     ] },
     { "Tools" = [
       { "schema" = "commands/tools/schema.md" },
+      { "alias" = "commands/tools/alias.md" },
+      { "doctor" = "commands/tools/doctor.md" },
+      { "completion" = "commands/tools/completion.md" },
+      { "mcp" = "commands/tools/mcp.md" },
       { "tui" = "commands/tools/tui.md" },
       { "watch" = "commands/tools/watch.md" },
     ] },
