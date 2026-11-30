@@ -217,3 +217,14 @@ class Notification:
         return asdict(self)
 
 
+@dataclass
+class Digest:
+    window_days: int
+    deadlines: list[Deadline] = field(default_factory=list)
+    pending: list[dict] = field(default_factory=list)
+    unread_notifications: list[Notification] = field(default_factory=list)
+
+    def to_dict(self) -> dict:
+        return asdict(self)
+
+

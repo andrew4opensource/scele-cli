@@ -3,13 +3,14 @@ web-service API. Every function takes a :class:`SceleSession`.
 """
 
 import os
+import re
 import time
 from collections.abc import Callable
 from pathlib import Path
 
 from .models import (
     Activity, Announcement, AssignmentInfo, AssignmentStatus, CalendarEvent, Category,
-    Course, CourseDetail, Deadline, Discussion, Grade, Notification, Person, Post,
+    Course, CourseDetail, Deadline, Digest, Discussion, Grade, Notification, Person, Post,
     Resource, Section,
 )
 from .session import RequestFailedError, SceleSession
@@ -514,6 +515,31 @@ def course_updates(s: SceleSession, course_id: str, since_days: int = 7) -> dict
         items.append({"cmid": inst.get("id"), "module": inst.get("contextlevel"),
                       "changed": changed})
     return {"course_id": str(course_id), "since_days": int(since_days), "updated": items}
+
+
+def _cmid_from_url(url: str) -> str:
+    m = re.search(r"[?&]id=(\d+)", url or "")
+    return m.group(1) if m else ""
+
+
+def today(s: SceleSession, days: int = 3, limit: int = 25) -> Digest:
+    """One-screen briefing: upcoming deadlines, unsubmitted assignments, unread notifications."""
+    upcoming = deadlines(s, days, limit)
+    pending: list[dict] = []
+    for d in upcoming:
+        cmid = _cmid_from_url(d.url)
+        if not cmid or "/mod/assign/" not in d.url:
+            continue
+        try:
+            state = assignment(s, cmid).fields.get("Submission status", "")
+        except RequestFailedError:
+            continue
+        if state != "SUBMITTED":
+            pending.append({"name": d.name, "course": d.course, "when": d.when,
+                            "due_in": d.due_in, "cmid": cmid, "status": state or "unknown"})
+    unread = [n for n in notifications(s, 20) if not n.read]
+    return Digest(window_days=int(days), deadlines=upcoming, pending=pending,
+                  unread_notifications=unread)
 
 
 # ---------------------------------------------------------------- writes

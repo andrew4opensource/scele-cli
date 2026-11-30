@@ -16,7 +16,7 @@ import click
 
 from .models import (
     Activity, Announcement, AssignmentInfo, AssignmentStatus, CalendarEvent, Category,
-    Course, CourseDetail, Deadline, Discussion, Grade, Notification, Person, Post,
+    Course, CourseDetail, Deadline, Digest, Discussion, Grade, Notification, Person, Post,
     Resource, Section,
 )
 
@@ -289,8 +289,23 @@ def _assignment(a: AssignmentStatus) -> None:
                        + click.style(f.get("url", ""), dim=True))
 
 
+def _digest(d: Digest) -> None:
+    _echo(click.style(f"Next {d.window_days} days", bold=True, fg="cyan"))
+    _echo()
+    _echo(click.style(f"▸ Needs action ({len(d.pending)})", bold=True))
+    _table(d.pending)
+    _echo()
+    _echo(click.style(f"▸ Deadlines ({len(d.deadlines)})", bold=True))
+    _table([_plain(x) for x in d.deadlines])
+    _echo()
+    _echo(click.style(f"▸ Unread notifications ({len(d.unread_notifications)})", bold=True))
+    _table([_plain(x) for x in d.unread_notifications])
+
+
 def _render(obj) -> None:
-    if isinstance(obj, list) and obj and all(isinstance(x, Section) for x in obj):
+    if isinstance(obj, Digest):
+        _digest(obj)
+    elif isinstance(obj, list) and obj and all(isinstance(x, Section) for x in obj):
         _sections(obj)
     elif isinstance(obj, list) and obj and all(isinstance(x, Post) for x in obj):
         _posts(obj)

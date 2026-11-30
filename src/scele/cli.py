@@ -249,6 +249,16 @@ def deadlines(ctx, days, limit):
 
 
 @main.command()
+@click.option("--days", default=3, show_default=True, help="Look-ahead window in days.")
+@click.option("--limit", default=25, show_default=True, help="Max deadlines to consider.")
+@click.pass_context
+def today(ctx, days, limit):
+    """One-screen briefing: deadlines, unsubmitted assignments, unread notifications."""
+    s = _session(ctx)
+    _out(ctx, _guard(lambda: api.today(s, days, limit)))
+
+
+@main.command()
 @click.option("--days-back", default=7, show_default=True)
 @click.option("--days-ahead", default=30, show_default=True)
 @click.pass_context
