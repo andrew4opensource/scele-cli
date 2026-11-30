@@ -1,11 +1,12 @@
 """`scele` command-line entry point. Every command prints one JSON document to stdout."""
 
+import os
 import sys
 from pathlib import Path
 
 import click
 
-from . import __version__, api, watch as _watch
+from . import __version__, api, config as _config, watch as _watch
 from .auth import terminal_login
 from .config import base_url, clear_auth, token_status
 from .output import emit, fail
@@ -58,10 +59,31 @@ class _WatchGroup(click.Group):
               type=click.Choice(["auto", "json", "yaml", "table"]),
               default="auto", show_default=True,
               help="Output format. auto = table on terminal, JSON when piped.")
+@click.option("--profile", "profile_name", envvar="SCELE_PROFILE", metavar="NAME",
+              help="Use a named account (separate stored token). Default: the un-named account.")
 @click.pass_context
-def main(ctx, compact, fmt):
+def main(ctx, compact, fmt, profile_name):
     """Command-line client for SCELE (Moodle) at Fasilkom UI."""
+    if profile_name:
+        if not _config.valid_profile(profile_name):
+            raise click.BadParameter("use letters, digits, '.', '_', '-'", param_hint="--profile")
+        os.environ["SCELE_PROFILE"] = profile_name
     ctx.obj = {"compact": compact, "format": fmt, "session": None}
+
+
+@main.command()
+@click.pass_context
+def profiles(ctx):
+    """List stored accounts (profiles) and which one is active."""
+    active = _config.profile() or "default"
+    rows = []
+    for name in _config.list_profiles():
+        tok = _config.load_token(name) or {}
+        rows.append({"name": name, "active": name == active,
+                     "username": tok.get("username") or ""})
+    if active not in {r["name"] for r in rows}:
+        rows.append({"name": active, "active": True, "username": ""})
+    _out(ctx, rows)
 
 
 @main.command()

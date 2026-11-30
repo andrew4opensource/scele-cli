@@ -10,6 +10,7 @@ Storage (POSIX): ``~/.config/scele/watches/<name>/``
   daemon.log   -- stdout/stderr of the detached process
 """
 
+import contextlib
 import difflib
 import hashlib
 import json
@@ -100,6 +101,23 @@ def run_command(command: list[str]) -> dict:
     except json.JSONDecodeError:
         return {"ok": False, "error": "request_failed",
                 "message": (proc.stderr or proc.stdout).strip()}
+
+
+@contextlib.contextmanager
+def _profile_env(profile: str):
+    """Run the child command as the account the watch was created under."""
+    if not profile:
+        yield
+        return
+    prev = os.environ.get("SCELE_PROFILE")
+    os.environ["SCELE_PROFILE"] = profile
+    try:
+        yield
+    finally:
+        if prev is None:
+            os.environ.pop("SCELE_PROFILE", None)
+        else:
+            os.environ["SCELE_PROFILE"] = prev
 
 
 # ---------------------------------------------------------------- storage
@@ -340,6 +358,7 @@ def create(name: str, command: list[str], *, interval: int, webhooks: list[str],
         "webhooks": list(webhooks),
         "headers": list(headers),
         "notify": list(notify or []),
+        "profile": os.environ.get("SCELE_PROFILE", ""),
         "on": on,
         "created": _now(),
     }
@@ -370,7 +389,8 @@ def tick(name: str) -> dict:
     if cfg is None:
         raise WatchError(f"no such watch: {name}")
     state = _read_json(d / "state.json", {})
-    result = run_command(cfg["command"])
+    with _profile_env(cfg.get("profile", "")):
+        result = run_command(cfg["command"])
     ts = _now()
 
     if not result["ok"]:

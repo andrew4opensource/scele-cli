@@ -14,6 +14,7 @@ RETURNS: dict[str, str] = {
     "whoami": "{ok: bool, authenticated: bool, base_url: string, user: string, "
               "userid: integer, username: string, token: object}",
     "courses": "Course[]",
+    "profiles": "{name: string, active: bool, username: string}[]",
     "course-detail": "CourseDetail",
     "people": "Person[]",
     "grades": "Grade[]",
@@ -61,6 +62,7 @@ EXAMPLES: dict[str, str] = {
     "logout": "scele logout",
     "whoami": "scele whoami",
     "courses": "scele courses",
+    "profiles": "scele --profile alt login && scele --profile alt courses",
     "course-detail": "scele course-detail 4234",
     "people": "scele people 4234",
     "grades": "scele grades 4234",
