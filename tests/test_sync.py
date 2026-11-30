@@ -11,15 +11,19 @@ def _resources(modified=1):
     ]
 
 
-def _setup(monkeypatch, tmp_path, calls, modified):
+def _setup(monkeypatch, tmp_path, calls, modified, overwrites=None):
+    overwrites = [] if overwrites is None else overwrites
     monkeypatch.setattr(api, "my_courses",
                         lambda s: [Course(id="2", name="DDP2", url="", shortname="DDP2")])
     monkeypatch.setattr(api, "resources", lambda s, cid: _resources(modified))
 
-    def fake_download(s, url, out_dir, progress=None):
+    def fake_download(s, url, out_dir, progress=None, overwrite=False):
         calls.append(url)
+        overwrites.append(overwrite)
         out_dir.mkdir(parents=True, exist_ok=True)
         p = out_dir / "w1.pdf"
+        if p.exists() and not overwrite:
+            raise RuntimeError("already exists")
         p.write_bytes(b"12345")
         return p
 
@@ -38,12 +42,24 @@ def test_sync_downloads_once_then_skips_unchanged(monkeypatch, tmp_path):
 
 
 def test_sync_redownloads_when_modified_changes(monkeypatch, tmp_path):
+    calls, overwrites = [], []
+    _setup(monkeypatch, tmp_path, calls, modified=1, overwrites=overwrites)
+    sync.sync(object(), [], tmp_path)
+    _setup(monkeypatch, tmp_path, calls, modified=2, overwrites=overwrites)
+    out = sync.sync(object(), [], tmp_path)
+    assert out["updated"] == 1 and len(calls) == 2 and out["errors"] == 0
+    assert overwrites == [False, True]
+
+
+def test_sync_never_overwrites_a_file_it_did_not_write(monkeypatch, tmp_path):
     calls = []
     _setup(monkeypatch, tmp_path, calls, modified=1)
-    sync.sync(object(), [], tmp_path)
-    _setup(monkeypatch, tmp_path, calls, modified=2)
+    target = tmp_path / "DDP2" / "Week 1"
+    target.mkdir(parents=True)
+    (target / "w1.pdf").write_bytes(b"mine")
     out = sync.sync(object(), [], tmp_path)
-    assert out["updated"] == 1 and len(calls) == 2
+    assert out["errors"] == 1 and out["new"] == 0
+    assert (target / "w1.pdf").read_bytes() == b"mine"
 
 
 def test_failing_course_does_not_lose_progress_on_the_others(monkeypatch, tmp_path):
@@ -78,7 +94,7 @@ def test_same_filename_in_different_subfolders_is_kept_apart(monkeypatch, tmp_pa
         for p in ("a", "b")
     ])
 
-    def fake_download(s, url, out_dir, progress=None):
+    def fake_download(s, url, out_dir, progress=None, overwrite=False):
         calls.append(url)
         out_dir.mkdir(parents=True, exist_ok=True)
         p = out_dir / "s.pdf"

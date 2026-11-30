@@ -26,7 +26,7 @@ from urllib.parse import urlparse
 from datetime import datetime, timezone
 from pathlib import Path
 
-from .config import watches_dir
+from .config import private_open, private_write_text, watches_dir
 
 MIN_INTERVAL = 30
 DEFAULT_INTERVAL = 300
@@ -147,19 +147,13 @@ def _read_text(path: Path) -> str:
 
 
 def _write_json(path: Path, obj) -> None:
-    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-    with os.fdopen(fd, "w", encoding="utf-8") as fh:
-        fh.write(json.dumps(obj, ensure_ascii=False, indent=2))
-    try:
-        path.chmod(0o600)
-    except (OSError, NotImplementedError):
-        pass
+    private_write_text(path, json.dumps(obj, ensure_ascii=False, indent=2))
 
 
 def _append_event(name: str, event: dict) -> None:
     event = {"at": _now(), **event}
     path = _dir(name) / "events.jsonl"
-    with path.open("a", encoding="utf-8") as fh:
+    with private_open(path, "a") as fh:
         fh.write(json.dumps(event, ensure_ascii=False) + "\n")
     _trim_events(path)
 
@@ -171,7 +165,7 @@ def _trim_events(path: Path) -> None:
     except OSError:
         return
     if len(lines) > MAX_EVENTS * 2:
-        path.write_text("\n".join(lines[-MAX_EVENTS:]) + "\n", encoding="utf-8")
+        private_write_text(path, "\n".join(lines[-MAX_EVENTS:]) + "\n")
 
 
 def _pid_alive(pid: int) -> bool:
@@ -383,7 +377,7 @@ def create(name: str, command: list[str], *, interval: int, webhooks: list[str],
 def spawn(name: str) -> dict:
     """Start the watch loop for `name` as a detached background process."""
     d = _dir(name)
-    log = (d / "daemon.log").open("a", encoding="utf-8")
+    log = private_open(d / "daemon.log", "a")
     proc = subprocess.Popen(
         [sys.executable, "-m", "scele", "watch", "_run", name],
         stdout=log, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
@@ -427,7 +421,7 @@ def tick(name: str) -> dict:
     state.update(last_run=ts, last_hash=new_hash,
                  tick_count=state.get("tick_count", 0) + 1)
     if first_run or changed:
-        canonical_path.write_text(new_text, encoding="utf-8")
+        private_write_text(canonical_path, new_text)
 
     event = {"event": "none", "watch": name}
     if changed or (first_run and cfg["on"] == "start"):

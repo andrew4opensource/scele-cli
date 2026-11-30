@@ -6,7 +6,7 @@
 """
 
 import re
-from urllib.parse import urlsplit
+from urllib.parse import urljoin, urlsplit
 
 import requests
 
@@ -25,6 +25,36 @@ class NotAuthenticatedError(RuntimeError):
 
 class RequestFailedError(RuntimeError):
     """Raised when SCELE returns a Moodle-level exception for a call."""
+
+
+def _origin(url: str) -> tuple:
+    u = urlsplit(url)
+    return (u.scheme, u.hostname, u.port)
+
+
+def post_same_origin(http, base: str, url: str, max_hops: int = 3, **kwargs):
+    """POST that never forwards its body to another origin.
+
+    requests resends the body on a 307/308 redirect, so credentials in the form
+    data would reach whatever host the redirect names. Only same-origin 307/308
+    redirects are followed; anything else is refused.
+    """
+    for _ in range(max_hops + 1):
+        resp = http.post(url, allow_redirects=False, **kwargs)
+        if not (300 <= resp.status_code < 400 and resp.headers.get("location")):
+            return resp
+        target = urljoin(url, resp.headers["location"])
+        resp.close()
+        if _origin(target) != _origin(base):
+            raise RequestFailedError("refusing to follow redirect to a non-SCELE host")
+        if resp.status_code not in (307, 308):
+            raise RequestFailedError(f"unexpected redirect (HTTP {resp.status_code}) from SCELE")
+        url = target
+        for f in (kwargs.get("files") or {}).values():
+            stream = f[1] if isinstance(f, tuple) else f
+            if hasattr(stream, "seek"):
+                stream.seek(0)
+    raise RequestFailedError("too many redirects")
 
 
 _SECRET_PARAM = re.compile(r"((?:wstoken|token)=)[^&\s'\"]+", re.IGNORECASE)
@@ -93,8 +123,9 @@ class SceleSession:
             "moodlewssettingfileurl": "true",
             **_flatten(params),
         }
-        resp = self.http.post(
-            f"{self.base}/webservice/rest/server.php", data=payload, timeout=45
+        resp = post_same_origin(
+            self.http, self.base, f"{self.base}/webservice/rest/server.php",
+            data=payload, timeout=45,
         )
         resp.raise_for_status()
         data = resp.json() if resp.content else None

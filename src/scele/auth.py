@@ -18,7 +18,7 @@ import requests
 
 from .config import base_url, save_token, ws_service
 from .output import fail
-from .session import SceleSession
+from .session import RequestFailedError, SceleSession, post_same_origin
 
 
 def _say(msg: str = "") -> None:
@@ -41,14 +41,14 @@ def terminal_login(username: str | None = None, password: str | None = None) -> 
         fail("username and password are required", code="login_failed")
 
     try:
-        resp = requests.post(
-            f"{base}/login/token.php",
+        resp = post_same_origin(
+            requests.Session(), base, f"{base}/login/token.php",
             data={"username": username, "password": password, "service": ws_service()},
             timeout=30,
         )
         resp.raise_for_status()
         body = resp.json()
-    except requests.RequestException as e:
+    except (requests.RequestException, RequestFailedError) as e:
         fail(f"could not reach {base}: {e}", code="request_failed")
     except ValueError:
         fail("unexpected response from /login/token.php", code="login_failed")

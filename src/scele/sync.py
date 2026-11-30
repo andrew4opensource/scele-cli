@@ -46,7 +46,7 @@ def sync_course(s: SceleSession, course, dest: Path, manifest: dict,
             rows.append({**row, "status": f"would-{status}", "path": ""})
             continue
         try:
-            path = api.download(s, r.fileurl, folder)
+            path = api.download(s, r.fileurl, folder, overwrite=bool(prev))
         except Exception as e:  # noqa: BLE001 - one bad file must not abort the sync
             rows.append({**row, "status": "error", "path": "", "error": str(e)})
             continue

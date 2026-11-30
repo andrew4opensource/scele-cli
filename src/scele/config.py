@@ -37,7 +37,7 @@ def ws_service() -> str:
 
 def ensure_config_dir() -> Path:
     """Create the config directory if missing and return it."""
-    CONFIG_DIR.mkdir(parents=True, exist_ok=True)
+    CONFIG_DIR.mkdir(parents=True, exist_ok=True, mode=0o700)
     return CONFIG_DIR
 
 
@@ -69,20 +69,28 @@ def list_profiles() -> list[str]:
     return names
 
 
+def private_open(path: Path, mode: str = "w"):
+    """Open a text file created owner-only (0600), never briefly world-readable."""
+    flags = os.O_WRONLY | os.O_CREAT | (os.O_APPEND if mode == "a" else os.O_TRUNC)
+    fd = os.open(path, flags, 0o600)
+    return os.fdopen(fd, mode, encoding="utf-8")
+
+
+def private_write_text(path: Path, text: str) -> None:
+    with private_open(path) as fh:
+        fh.write(text)
+
+
 def save_token(token: str, username: str = "", private_token: str = "") -> None:
     """Persist the minted web-service token (0600). The password is never stored."""
     path = token_path()
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps({
+    path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    private_write_text(path, json.dumps({
         "token": token,
         "username": username,
         "private_token": private_token,
         "created_at": time.time(),
-    }, indent=2), encoding="utf-8")
-    try:
-        path.chmod(0o600)
-    except (OSError, NotImplementedError):
-        pass
+    }, indent=2))
 
 
 def load_token(name: str | None = None) -> dict | None:
@@ -118,5 +126,6 @@ def token_status() -> dict:
 
 def watches_dir() -> Path:
     """Return the directory holding background watch state, creating it if missing."""
-    WATCHES_DIR.mkdir(parents=True, exist_ok=True)
+    ensure_config_dir()
+    WATCHES_DIR.mkdir(exist_ok=True, mode=0o700)
     return WATCHES_DIR

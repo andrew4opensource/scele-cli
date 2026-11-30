@@ -127,7 +127,7 @@ scele submit 55010 --file ./hw.pdf --dry-run   # deadline state + what would be 
 
 scele resources 4234              # downloadable files (with fileurl)
 scele download "<pluginfile-url>" -o ./dl
-scele download 222038 -o ./dl     # by resource cmid
+scele download 222038 -o ./dl     # by resource cmid; refuses to replace an existing file, add --force to overwrite
 scele sync -o ~/scele             # mirror every course's files; only new/changed ones are fetched
 scele sync pbp --dry-run          # preview one course
 

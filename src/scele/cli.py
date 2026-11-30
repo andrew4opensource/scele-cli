@@ -580,11 +580,12 @@ def reply(ctx, post_id, message, subject, yes):
 @main.command()
 @click.argument("target")
 @click.option("-o", "--out-dir", default=".", type=click.Path(file_okay=False), help="Output dir.")
+@click.option("--force", is_flag=True, help="Overwrite an existing file of the same name.")
 @click.pass_context
-def download(ctx, target, out_dir):
+def download(ctx, target, out_dir, force):
     """Download a resource cmid or a pluginfile URL."""
     s = _session(ctx)
-    dest = _guard(lambda: api.download(s, target, Path(out_dir)))
+    dest = _guard(lambda: api.download(s, target, Path(out_dir), overwrite=force))
     _out(ctx, {"ok": True, "action": "download", "path": str(dest)})
 
 

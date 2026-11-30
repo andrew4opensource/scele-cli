@@ -47,6 +47,7 @@ ActionResult & {dest, dry_run, courses, new, updated, unchanged, errors, files[]
 - One failed file or course does not stop the run; it is reported with `status: "error"` and `ok: false`, and the manifest is still saved so finished files are not downloaded again.
 - Folder resources keep their subfolders: `<section>/<subfolder>/<file>`.
 - Deleted-on-SCELE files are never removed locally.
+- Files that `sync` itself wrote are replaced when the lecturer updates them. A file already at that path that `sync` did not write is left alone and reported as an error.
 - External links (`url` activities) are skipped.
 
 ## See also
