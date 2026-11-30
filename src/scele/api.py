@@ -6,6 +6,9 @@ import os
 import time
 from collections.abc import Callable
 from pathlib import Path
+from urllib.parse import urljoin
+
+import requests
 
 from .models import (
     Activity, Announcement, AssignmentInfo, AssignmentStatus, CalendarEvent, Category,
@@ -624,8 +627,7 @@ def download(
         url = _cmid_fileurl(s, target)
     else:
         url = s.pluginfile_url(target)
-    resp = s.http.get(url, params={"forcedownload": "1"}, stream=True, timeout=120)
-    resp.raise_for_status()
+    resp = _get_same_origin(s, url)
     disp = resp.headers.get("content-disposition", "")
     fname = ""
     if "filename=" in disp:
@@ -656,6 +658,30 @@ def download(
     finally:
         resp.close()
     return dest
+
+
+def _get_same_origin(s: SceleSession, url: str, max_hops: int = 5):
+    """GET a token-bearing URL, following redirects only within the SCELE origin."""
+    params: dict | None = {"forcedownload": "1"}
+    for _ in range(max_hops + 1):
+        resp = s.http.get(url, params=params, stream=True, timeout=120,
+                          allow_redirects=False)
+        if resp.is_redirect or resp.status_code in (301, 302, 303, 307, 308):
+            location = resp.headers.get("location", "")
+            resp.close()
+            url = urljoin(url, location)
+            if not s.same_origin(url):
+                raise RequestFailedError("refusing to follow redirect to a non-SCELE host")
+            params = None
+            continue
+        try:
+            resp.raise_for_status()
+        except requests.HTTPError as e:
+            status = getattr(e.response, "status_code", "error")
+            resp.close()
+            raise RequestFailedError(f"download failed: HTTP {status}") from None
+        return resp
+    raise RequestFailedError("too many redirects")
 
 
 def _cmid_fileurl(s: SceleSession, cmid: str) -> str:
