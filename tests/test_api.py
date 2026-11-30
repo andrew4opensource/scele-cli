@@ -246,3 +246,13 @@ def test_piped_cp1252_stdout_does_not_crash():
     r = subprocess.run([sys.executable, "-c", code], capture_output=True,
                        env={**__import__('os').environ, "PYTHONIOENCODING": "cp1252"})
     assert r.returncode == 0, r.stderr
+
+
+def test_limit_zero_is_rejected():
+    from click.testing import CliRunner
+    from scele.cli import main
+
+    for cmd in (["deadlines"], ["notifications"], ["forum", "1"]):
+        r = CliRunner().invoke(main, [*cmd, "--limit", "0"])
+        assert r.exit_code == 2, cmd
+        assert "0 is not in the range" in r.output

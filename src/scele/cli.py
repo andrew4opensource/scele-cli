@@ -241,7 +241,7 @@ def course_updates(ctx, course_id, since_days):
 
 @main.command()
 @click.option("--days", default=14, show_default=True, help="Look-ahead window in days.")
-@click.option("--limit", default=25, show_default=True, help="Max events to return.")
+@click.option("--limit", default=25, show_default=True, type=click.IntRange(min=1), help="Max events to return.")
 @click.pass_context
 def deadlines(ctx, days, limit):
     """List upcoming deadlines across all your courses."""
@@ -260,7 +260,7 @@ def calendar(ctx, days_back, days_ahead):
 
 
 @main.command()
-@click.option("--limit", default=20, show_default=True, help="Max notifications to return.")
+@click.option("--limit", default=20, show_default=True, type=click.IntRange(min=1), help="Max notifications to return.")
 @click.pass_context
 def notifications(ctx, limit):
     """Show your recent SCELE notifications."""
@@ -279,7 +279,7 @@ def forums(ctx, course_id):
 
 @main.command()
 @click.argument("forum_id")
-@click.option("--limit", default=50, show_default=True, help="Max discussions to return.")
+@click.option("--limit", default=50, show_default=True, type=click.IntRange(min=1), help="Max discussions to return.")
 @click.pass_context
 def forum(ctx, forum_id, limit):
     """List discussions in a forum."""
@@ -537,7 +537,7 @@ def watch_rename(ctx, name, new_name):
 
 @watch.command("logs")
 @click.argument("name")
-@click.option("--limit", default=50, show_default=True, help="Number of events to show.")
+@click.option("--limit", default=50, show_default=True, type=click.IntRange(min=1), help="Number of events to show.")
 @click.pass_context
 def watch_logs(ctx, name, limit):
     """Show a watch's recorded events."""
