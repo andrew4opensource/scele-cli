@@ -178,10 +178,10 @@ def build(group) -> dict:
         "base_url": base_url(),
         "output_contract": {
             "stdout": "exactly one logical document per invocation; table on a terminal, "
-                      "plain JSON when piped/redirected (or with -f json/yaml/table)",
+                      "plain JSON when piped/redirected (or with -f json/yaml/table/md)",
             "stderr": "on failure: {\"ok\": false, \"error\": <code>, \"message\": <text>}",
             "exit_code": "0 on success, 1 on any error",
-            "format_flag": "-f / --format: auto (default), json, yaml, table",
+            "format_flag": "-f / --format: auto (default), json, yaml, table, md",
             "compact_flag": "-c / --compact (before the subcommand) for single-line JSON",
             "note": "`scele schema` itself always prints JSON",
         },

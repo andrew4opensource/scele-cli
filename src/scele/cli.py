@@ -72,14 +72,14 @@ class _WatchGroup(click.Group):
 @click.group(
     context_settings={"help_option_names": ["-h", "--help"]},
     epilog="Output format defaults to a table on a terminal, plain JSON when piped. "
-           "Use `-f json`, `-f yaml`, or `-f table` to override. "
+           "Use `-f json`, `-f yaml`, `-f table`, or `-f md` (Markdown) to override. "
            "Run `scele schema` for a machine-readable manifest. "
            "Run `scele skill` to install the AI agent skill.",
 )
 @click.version_option(__version__, prog_name="scele", message="%(version)s")
 @click.option("-c", "--compact", is_flag=True, help="Single-line JSON (implies -f json).")
 @click.option("-f", "--format", "fmt",
-              type=click.Choice(["auto", "json", "yaml", "table"]),
+              type=click.Choice(["auto", "json", "yaml", "table", "md"]),
               default="auto", show_default=True,
               help="Output format. auto = table on terminal, JSON when piped.")
 @click.option("--profile", "profile_name", envvar="SCELE_PROFILE", metavar="NAME",
