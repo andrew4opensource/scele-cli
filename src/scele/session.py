@@ -5,6 +5,9 @@
 `/login/token.php`. No HTML scraping, no session cookie, no `sesskey`.
 """
 
+import re
+from urllib.parse import urlsplit
+
 import requests
 
 from .config import base_url, load_token
@@ -22,6 +25,17 @@ class NotAuthenticatedError(RuntimeError):
 
 class RequestFailedError(RuntimeError):
     """Raised when SCELE returns a Moodle-level exception for a call."""
+
+
+_SECRET_PARAM = re.compile(r"((?:wstoken|token)=)[^&\s'\"]+", re.IGNORECASE)
+
+
+def redact(text: str, token: str | None = None) -> str:
+    """Strip the web-service token (raw value or `token=` params) from text."""
+    text = _SECRET_PARAM.sub(r"\1***", text)
+    if token:
+        text = text.replace(token, "***")
+    return text
 
 
 def _flatten(params: dict, prefix: str = "") -> dict:
@@ -118,9 +132,22 @@ class SceleSession:
 
     # ------------------------------------------------------------------ files
 
+    def same_origin(self, url: str) -> bool:
+        a, b = urlsplit(url), urlsplit(self.base)
+        return (a.scheme, a.hostname, a.port) == (b.scheme, b.hostname, b.port)
+
     def pluginfile_url(self, file_url: str) -> str:
-        """Turn a webservice pluginfile URL into a token-authenticated one."""
-        url = file_url if file_url.startswith("http") else f"{self.base}/{file_url.lstrip('/')}"
+        """Turn a webservice pluginfile URL into a token-authenticated one.
+
+        Refuses any URL that is not on the SCELE host: the token is appended to
+        the query string and must never be sent anywhere else.
+        """
+        if file_url.startswith(("http://", "https://")):
+            url = file_url
+        else:
+            url = f"{self.base}/{file_url.lstrip('/')}"
+        if not self.same_origin(url):
+            raise RequestFailedError("refusing to send token to a non-SCELE host")
         if "pluginfile.php" in url:
             path = url.split("pluginfile.php", 1)[1].split("?", 1)[0]
             url = f"{self.base}/webservice/pluginfile.php{path}"
