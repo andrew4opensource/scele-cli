@@ -104,6 +104,24 @@ def my_courses(s: SceleSession) -> list[Course]:
     return out
 
 
+def resolve_course(s: SceleSession, ref: str) -> str:
+    """Resolve a course shortname or name fragment to its id among enrolled courses."""
+    want = ref.strip().lower()
+    courses = my_courses(s)
+    exact = [c for c in courses if c.shortname.lower() == want]
+    if len(exact) == 1:
+        return exact[0].id
+    tokens = want.split()
+    hits = [c for c in courses
+            if all(t in f"{c.shortname} {c.name}".lower() for t in tokens)]
+    if len(hits) == 1:
+        return hits[0].id
+    if not hits:
+        raise RequestFailedError(f"no enrolled course matches {ref!r}")
+    options = ", ".join(f"{c.id} ({c.shortname})" for c in hits[:6])
+    raise RequestFailedError(f"{ref!r} matches several courses: {options}")
+
+
 def course_detail(s: SceleSession, course_id: str) -> CourseDetail:
     """Return metadata for one course: category, dates, teachers, summary."""
     found = s.ws("core_course_get_courses_by_field", field="id", value=int(course_id)) or {}

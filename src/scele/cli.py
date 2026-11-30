@@ -6,7 +6,7 @@ from pathlib import Path
 
 import click
 
-from . import __version__, api, config as _config, watch as _watch
+from . import __version__, aliases as _aliases, api, config as _config, watch as _watch
 from .auth import terminal_login
 from .config import base_url, clear_auth, token_status
 from .output import emit, fail
@@ -30,10 +30,33 @@ def _guard(fn):
         fail(str(e), code="not_authenticated")
     except _watch.WatchError as e:
         fail(str(e), code="watch_not_found")
+    except _aliases.AliasError as e:
+        fail(str(e), code="request_failed")
     except RequestFailedError as e:
         fail(str(e), code="request_failed")
     except Exception as e:  # noqa: BLE001 - surface any failure as JSON
         fail(f"{type(e).__name__}: {e}", code="request_failed")
+
+
+class _CourseRef(click.ParamType):
+    """A course id, a saved alias, or a shortname/name fragment of an enrolled course."""
+
+    name = "course"
+
+    def convert(self, value, param, ctx):
+        ref = str(value).strip()
+        if ref.isdigit():
+            return ref
+        local = _aliases.resolve(ref)
+        if local:
+            return local
+        try:
+            return api.resolve_course(_session(ctx.find_root()), ref)
+        except Exception as e:  # noqa: BLE001 - surface as a usage error
+            self.fail(str(e), param, ctx)
+
+
+COURSE = _CourseRef()
 
 
 class _WatchGroup(click.Group):
@@ -215,7 +238,7 @@ def category_courses(ctx, category_id):
 
 
 @main.command()
-@click.argument("course_id")
+@click.argument("course_id", type=COURSE)
 @click.pass_context
 def course(ctx, course_id):
     """Show a course outline (sections and activities)."""
@@ -224,7 +247,7 @@ def course(ctx, course_id):
 
 
 @main.command("course-detail")
-@click.argument("course_id")
+@click.argument("course_id", type=COURSE)
 @click.pass_context
 def course_detail(ctx, course_id):
     """Show course metadata: category, dates, teachers, summary."""
@@ -233,7 +256,7 @@ def course_detail(ctx, course_id):
 
 
 @main.command()
-@click.argument("course_id")
+@click.argument("course_id", type=COURSE)
 @click.pass_context
 def people(ctx, course_id):
     """List the people enrolled in a course."""
@@ -242,7 +265,7 @@ def people(ctx, course_id):
 
 
 @main.command()
-@click.argument("course_id")
+@click.argument("course_id", type=COURSE)
 @click.pass_context
 def grades(ctx, course_id):
     """Show your grade items for a course."""
@@ -251,7 +274,7 @@ def grades(ctx, course_id):
 
 
 @main.command("course-updates")
-@click.argument("course_id")
+@click.argument("course_id", type=COURSE)
 @click.option("--since-days", default=7, show_default=True, help="Look back this many days.")
 @click.pass_context
 def course_updates(ctx, course_id, since_days):
@@ -313,7 +336,7 @@ def notifications(ctx, limit):
 
 
 @main.command()
-@click.argument("course_id")
+@click.argument("course_id", type=COURSE)
 @click.pass_context
 def forums(ctx, course_id):
     """List the forums in a course."""
@@ -341,7 +364,7 @@ def thread(ctx, discussion_id):
 
 
 @main.command()
-@click.argument("course_id")
+@click.argument("course_id", type=COURSE)
 @click.pass_context
 def assignments(ctx, course_id):
     """List assignments in a course."""
@@ -393,7 +416,7 @@ def submit(ctx, ref, text, file_path, draft, yes):
 
 
 @main.command()
-@click.argument("course_id")
+@click.argument("course_id", type=COURSE)
 @click.pass_context
 def resources(ctx, course_id):
     """List downloadable file/folder resources in a course."""
@@ -410,7 +433,7 @@ def announcements(ctx):
 
 
 @main.command()
-@click.argument("course_id")
+@click.argument("course_id", type=COURSE)
 @click.option("--instance", default=None, help="Self-enrol instance id (optional).")
 @click.option("--key", default="", help="Enrolment key, if the course requires one.")
 @click.pass_context
@@ -475,7 +498,7 @@ def download(ctx, target, out_dir):
 
 
 @main.command()
-@click.argument("course_ids", nargs=-1)
+@click.argument("course_ids", nargs=-1, type=COURSE)
 @click.option("-o", "--out-dir", default="scele-files", show_default=True,
               type=click.Path(file_okay=False), help="Folder to mirror resources into.")
 @click.option("--dry-run", is_flag=True, help="List what would be downloaded without writing files.")
@@ -503,6 +526,37 @@ def tui():
         )
     app = SceleApp()
     app.run()
+
+
+@main.group("alias", context_settings={"help_option_names": ["-h", "--help"]})
+def alias():
+    """Save short names for courses, e.g. `scele alias set pbp 4234`, then `scele grades pbp`."""
+
+
+@alias.command("set")
+@click.argument("name")
+@click.argument("course", type=COURSE)
+@click.pass_context
+def alias_set(ctx, name, course):
+    """Point NAME at a course (id, existing alias, or enrolled-course name fragment)."""
+    _guard(lambda: _aliases.set_alias(name, course))
+    _out(ctx, {"ok": True, "action": "alias-set", "name": name.lower(), "course_id": course})
+
+
+@alias.command("ls")
+@click.pass_context
+def alias_ls(ctx):
+    """List saved aliases."""
+    _out(ctx, [{"name": k, "course_id": v} for k, v in sorted(_aliases.load().items())])
+
+
+@alias.command("rm")
+@click.argument("name")
+@click.pass_context
+def alias_rm(ctx, name):
+    """Delete an alias."""
+    _guard(lambda: _aliases.remove(name))
+    _out(ctx, {"ok": True, "action": "alias-rm", "name": name.lower()})
 
 
 @main.group("watch", cls=_WatchGroup,
