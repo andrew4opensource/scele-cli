@@ -15,7 +15,7 @@ from .models import (
     Course, CourseDetail, Deadline, Discussion, Grade, Notification, Person, Post,
     Resource, Section,
 )
-from .session import RequestFailedError, SceleSession
+from .session import RequestFailedError, SceleSession, post_same_origin
 from .textutil import clean_html, until, wib
 
 _FILE_MODS = {"resource", "folder", "url"}
@@ -585,8 +585,8 @@ def submit_file(s: SceleSession, ref: str, file_path: str, final: bool = True) -
     draft = s.ws("core_files_get_unused_draft_itemid") or {}
     itemid = draft.get("itemid") if isinstance(draft, dict) else draft
     with open(path, "rb") as fh:
-        up = s.http.post(
-            f"{s.base}/webservice/upload.php",
+        up = post_same_origin(
+            s.http, s.base, f"{s.base}/webservice/upload.php",
             data={"token": s.token, "filearea": "draft", "itemid": str(itemid)},
             files={"file_1": (os.path.basename(path), fh)},
             timeout=120,
@@ -620,8 +620,13 @@ def download(
     url_or_cmid: str,
     out_dir: Path,
     progress: Callable[[int, int | None], None] | None = None,
+    overwrite: bool = False,
 ) -> Path:
-    """Download a pluginfile URL (or a resource cmid) to out_dir."""
+    """Download a pluginfile URL (or a resource cmid) to out_dir.
+
+    The file name is chosen by whoever uploaded the file, so an existing file is
+    never replaced unless `overwrite` is set.
+    """
     target = str(url_or_cmid)
     if target.isdigit():
         url = _cmid_fileurl(s, target)
@@ -638,6 +643,9 @@ def download(
     dest = (out_dir / fname).resolve()
     if dest.parent != out_dir.resolve():
         raise RequestFailedError(f"refusing path-traversing filename: {fname!r}")
+    if not overwrite and os.path.lexists(dest):
+        resp.close()
+        raise RequestFailedError(f"{dest.name} already exists in {out_dir}; use --force to overwrite")
     total_header = resp.headers.get("content-length")
     try:
         total = int(total_header) if total_header else None
@@ -646,8 +654,15 @@ def download(
     downloaded = 0
     if progress:
         progress(downloaded, total)
+    created = False
     try:
-        with open(dest, "wb") as fh:
+        try:
+            fh = open(dest, "wb" if overwrite else "xb")
+        except FileExistsError:
+            raise RequestFailedError(
+                f"{dest.name} already exists in {out_dir}; use --force to overwrite") from None
+        created = True
+        with fh:
             for chunk in resp.iter_content(8192):
                 if not chunk:
                     continue
@@ -655,6 +670,10 @@ def download(
                 downloaded += len(chunk)
                 if progress:
                     progress(downloaded, total)
+    except BaseException:
+        if created and not overwrite:
+            dest.unlink(missing_ok=True)
+        raise
     finally:
         resp.close()
     return dest
