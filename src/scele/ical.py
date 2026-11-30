@@ -1,5 +1,3 @@
-"""Render calendar events as an RFC 5545 iCalendar document."""
-
 import time
 
 from .models import CalendarEvent
@@ -14,7 +12,6 @@ def _escape(text: str) -> str:
 
 
 def _fold(line: str) -> str:
-    """Fold to 75 octets per line, never splitting a UTF-8 character."""
     raw = line.encode("utf-8")
     if len(raw) <= 75:
         return line
@@ -36,7 +33,6 @@ def _utc(epoch: int) -> str:
 
 
 def build(events: list[CalendarEvent], now: int | None = None) -> str:
-    """Return the .ics text for `events`; events with an unparseable time are skipped."""
     stamp = _utc(int(now if now is not None else time.time()))
     lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//scele-cli//EN",
              "CALSCALE:GREGORIAN", "X-WR-CALNAME:SCELE"]

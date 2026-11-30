@@ -1,5 +1,3 @@
-"""Course aliases and name-fragment resolution."""
-
 import pytest
 from click.testing import CliRunner
 

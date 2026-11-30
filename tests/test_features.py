@@ -1,5 +1,3 @@
-"""grade-summary, quizzes, search, since and submit --dry-run, against canned payloads."""
-
 import time
 
 import pytest

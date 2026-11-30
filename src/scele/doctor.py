@@ -1,5 +1,3 @@
-"""`scele doctor`: one report of everything that commonly breaks a setup."""
-
 import os
 
 import requests
@@ -13,7 +11,6 @@ def _check(name: str, ok: bool, detail: str, required: bool = True) -> dict:
 
 
 def run(session: SceleSession | None = None, timeout: int = 8) -> dict:
-    """Run every check; never raises. `ok` is false when a required check fails."""
     checks = [
         _check("version", True, __version__, required=False),
         _check("install method", True, update.detect_method(), required=False),

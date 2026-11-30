@@ -1,5 +1,3 @@
-"""-f md renders GitHub-flavoured Markdown."""
-
 from scele.models import Activity, AssignmentStatus, Deadline, Post, Section
 from scele.output import _md
 

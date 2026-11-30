@@ -39,7 +39,6 @@ def _guard(fn):
 
 
 class _CourseRef(click.ParamType):
-    """A course id, a saved alias, or a shortname/name fragment of an enrolled course."""
 
     name = "course"
 

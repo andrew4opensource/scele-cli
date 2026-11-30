@@ -1,5 +1,3 @@
-"""Short names for course ids, stored in ``aliases.json`` next to the token."""
-
 import json
 import re
 
@@ -9,7 +7,7 @@ _NAME_RE = re.compile(r"^[A-Za-z][A-Za-z0-9._-]*$")
 
 
 class AliasError(ValueError):
-    """An alias name is invalid or does not exist."""
+    pass
 
 
 def _path():

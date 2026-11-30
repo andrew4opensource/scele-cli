@@ -1,5 +1,3 @@
-"""Every command is documented where agents and humans look for it."""
-
 from pathlib import Path
 
 from scele.cli import main

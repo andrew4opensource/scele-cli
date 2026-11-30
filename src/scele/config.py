@@ -45,7 +45,6 @@ _PROFILE_RE = re.compile(r"^[A-Za-z0-9._-]+$")
 
 
 def profile() -> str:
-    """Active profile name ('' = the default account), from $SCELE_PROFILE / --profile."""
     return os.environ.get("SCELE_PROFILE", "").strip()
 
 
@@ -54,7 +53,6 @@ def valid_profile(name: str) -> bool:
 
 
 def token_path(name: str | None = None) -> Path:
-    """Token file for a profile (default: the active one)."""
     name = profile() if name is None else name
     if not name or name == "default":
         return TOKEN_PATH
@@ -64,7 +62,6 @@ def token_path(name: str | None = None) -> Path:
 
 
 def list_profiles() -> list[str]:
-    """Profiles that have a stored token; 'default' is the un-profiled account."""
     names = ["default"] if TOKEN_PATH.exists() else []
     base = CONFIG_DIR / "profiles"
     if base.is_dir():

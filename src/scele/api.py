@@ -112,7 +112,6 @@ def my_courses(s: SceleSession) -> list[Course]:
 
 
 def resolve_course(s: SceleSession, ref: str) -> str:
-    """Resolve a course shortname or name fragment to its id among enrolled courses."""
     want = ref.strip().lower()
     courses = my_courses(s)
     exact = [c for c in courses if c.shortname.lower() == want]
@@ -449,12 +448,6 @@ def _number(text: str) -> float | None:
 
 
 def summarize_grades(course_id: str, items: list[Grade], target: float | None = None) -> GradeSummary:
-    """Weighted running grade for a course, plus what the remaining work must average to hit a target.
-
-    Only leaf items count. SCELE publishes a leaf's weight relative to its own category, so each
-    leaf is scaled by the weights of the categories above it. Items without a published weight
-    share what is left of their category equally.
-    """
     leaves = [g for g in items if g.type not in _AGGREGATE_TYPES]
     cats = {g.instance: g for g in items if g.type == "category" and g.instance}
     raw = [_number(g.weight) for g in leaves]
@@ -515,7 +508,6 @@ def summarize_grades(course_id: str, items: list[Grade], target: float | None = 
 
 
 def grade_summary(s: SceleSession, course_id: str, target: float | None = None) -> GradeSummary:
-    """Running weighted grade for a course and, with a target, the score still needed."""
     return summarize_grades(course_id, grades(s, course_id), target)
 
 
@@ -633,7 +625,6 @@ def _cmid_from_url(url: str) -> str:
 
 
 def today(s: SceleSession, days: int = 3, limit: int = 25) -> Digest:
-    """One-screen briefing: upcoming deadlines, unsubmitted assignments, unread notifications."""
     upcoming = deadlines(s, days, limit)
     pending: list[dict] = []
     for d in upcoming:
@@ -652,10 +643,7 @@ def today(s: SceleSession, days: int = 3, limit: int = 25) -> Digest:
                   unread_notifications=unread)
 
 
-# ---------------------------------------------------------------- quizzes / search / since
-
 def quizzes(s: SceleSession, course_id: str) -> list[QuizInfo]:
-    """Return a course's quizzes with open/close times and your attempts so far."""
     data = s.ws("mod_quiz_get_quizzes_by_courses", courseids=[int(course_id)]) or {}
     now = time.time()
     out: list[QuizInfo] = []
@@ -702,8 +690,6 @@ def _snippet(text: str, terms: list[str], width: int = 90) -> str:
 
 def search(s: SceleSession, query: str, course_id: str | None = None,
            with_forums: bool = False) -> list[SearchHit]:
-    """Case-insensitive search (all words must match) over activities, assignments, and
-    optionally forum discussion titles, across your courses or one course."""
     terms = query.lower().split()
     if not terms:
         raise RequestFailedError("empty search query")
@@ -742,7 +728,6 @@ def search(s: SceleSession, query: str, course_id: str | None = None,
 
 
 def since(s: SceleSession, seconds: int) -> list[Change]:
-    """Everything that changed in the last `seconds`: course activity updates + new notifications."""
     cutoff = int(time.time()) - int(seconds)
     out: list[Change] = []
     for c in my_courses(s):
@@ -857,7 +842,6 @@ def submit_file(s: SceleSession, ref: str, file_path: str, final: bool = True) -
 
 def submit_preview(s: SceleSession, ref: str, text: str | None = None,
                    file_path: str | None = None) -> dict:
-    """Describe what a submit would do (deadline state, what it would replace) without writing."""
     info = assignment_detail(s, ref)
     status = assignment(s, info.cmid)
     now = time.time()

@@ -1,5 +1,3 @@
-"""sync mirrors resources and only re-downloads new or changed files."""
-
 from scele import api, sync
 from scele.models import Course, Resource
 

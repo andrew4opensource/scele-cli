@@ -42,7 +42,6 @@ def wib(epoch: int | float | None) -> str:
 
 
 def parse_wib(text: str | None) -> int | None:
-    """Inverse of :func:`wib`: 'YYYY-MM-DD HH:MM WIB' -> epoch seconds, None if unparseable."""
     if not text:
         return None
     try:
@@ -65,7 +64,6 @@ def duration(seconds: int | float | None) -> str:
 
 
 def parse_span(text: str) -> int:
-    """'90m' / '12h' / '2d' / '1w' -> seconds. Raises ValueError on anything else."""
     m = re.fullmatch(r"\s*(\d+)\s*([mhdw])\s*", text or "")
     if not m:
         raise ValueError(f"bad duration {text!r}: use a number plus m, h, d or w (e.g. 2d)")

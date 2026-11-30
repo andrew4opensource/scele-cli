@@ -1,5 +1,3 @@
-"""Mirror course resources into a local folder, downloading only what is new or changed."""
-
 import json
 import re
 from pathlib import Path
@@ -25,7 +23,6 @@ def _load(path: Path) -> dict:
 
 def sync_course(s: SceleSession, course, dest: Path, manifest: dict,
                 dry_run: bool = False) -> list[dict]:
-    """Sync one course (a Course model) under dest/<shortname>/<section>/."""
     rows: list[dict] = []
     root = dest / safe_name(course.shortname or course.id)
     for r in api.resources(s, course.id):
@@ -60,7 +57,6 @@ def sync_course(s: SceleSession, course, dest: Path, manifest: dict,
 
 
 def sync(s: SceleSession, course_ids: list[str], dest: Path, dry_run: bool = False) -> dict:
-    """Sync the given courses (or all enrolled courses when empty) into dest."""
     enrolled = api.my_courses(s)
     if course_ids:
         wanted = {str(c) for c in course_ids}

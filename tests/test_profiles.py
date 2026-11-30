@@ -1,5 +1,3 @@
-"""Named profiles keep separate tokens side by side."""
-
 import pytest
 from click.testing import CliRunner
 

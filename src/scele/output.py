@@ -366,7 +366,6 @@ def _md_kv(d: dict) -> str:
 
 
 def _md(obj) -> str:
-    """Render a result as GitHub-flavoured Markdown, for notes, issues and chat."""
     if isinstance(obj, Digest):
         return "\n\n".join([
             f"# Next {obj.window_days} days",

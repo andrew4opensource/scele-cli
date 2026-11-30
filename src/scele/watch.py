@@ -106,7 +106,6 @@ def run_command(command: list[str]) -> dict:
 
 @contextlib.contextmanager
 def _profile_env(profile: str):
-    """Run the child command as the account the watch was created under."""
     if not profile:
         yield
         return
@@ -246,10 +245,6 @@ NOTIFY_KINDS = ("discord", "telegram", "ntfy", "desktop")
 
 
 def parse_notify(spec: str) -> tuple[str, str]:
-    """Validate a ``--notify`` spec and return (kind, value).
-
-    discord:<webhook-url>  telegram:<bot-token>:<chat-id>  ntfy:<topic-or-url>  desktop
-    """
     kind, _, value = (spec or "").partition(":")
     kind = kind.strip().lower()
     if kind not in NOTIFY_KINDS:
@@ -289,7 +284,6 @@ def _short_diff(diff: str, max_lines: int = 12) -> str:
 
 
 def notify_text(event: dict) -> tuple[str, str]:
-    """(title, body) for a watch event."""
     name = event.get("watch", "watch")
     kind = event.get("event")
     if kind == "error":
@@ -317,7 +311,6 @@ def _send_desktop(title: str, body: str) -> dict:
 
 
 def send_notification(spec: str, title: str, body: str) -> dict:
-    """Deliver one notification; returns a log dict that never contains the secret."""
     kind, value = parse_notify(spec)
     if kind == "desktop":
         return _send_desktop(title, body)

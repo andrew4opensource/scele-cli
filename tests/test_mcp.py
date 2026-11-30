@@ -1,5 +1,3 @@
-"""The MCP server derives its tools from the CLI and keeps writes opt-in."""
-
 import io
 import json
 

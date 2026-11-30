@@ -1,5 +1,3 @@
-"""doctor reports each check and never crashes on a broken setup."""
-
 import json
 
 import requests
