@@ -54,7 +54,7 @@ jobs:
             runs-on: ubuntu-24.04-arm
             archive: tar.gz
           - target: macos-arm64
-            runs-on: macos-14
+            runs-on: macos-latest
             archive: tar.gz
           - target: windows-x86_64
             runs-on: windows-latest
