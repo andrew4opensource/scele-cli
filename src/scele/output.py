@@ -50,6 +50,15 @@ def _color_enabled() -> bool:
     return sys.stdout.isatty()
 
 
+def ensure_utf8() -> None:
+    """Make piped/redirected stdout and stderr tolerate any character (Windows is cp1252)."""
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            stream.reconfigure(encoding="utf-8", errors="replace")
+        except (AttributeError, ValueError):
+            pass
+
+
 def _echo(text: str = "") -> None:
     """Write to stdout, preserving ANSI codes iff color is enabled."""
     click.echo(text, color=_color_enabled())
@@ -104,7 +113,7 @@ def _colorize(text: str) -> str:
 
 def _emit_json(obj, compact: bool) -> None:
     text = _json.dumps(
-        obj, ensure_ascii=False,
+        obj,
         separators=(",", ":") if compact else (",", ": "),
         indent=None if compact else 2,
     )
@@ -339,6 +348,11 @@ def emit(obj, fmt: str = "auto", compact: bool = False) -> None:
 
 def fail(message: str, code: str = "error") -> None:
     """Print a JSON error document to stderr and exit non-zero."""
-    _json.dump({"ok": False, "error": code, "message": message}, sys.stderr, ensure_ascii=False)
+    from .config import load_token
+    from .session import redact
+
+    stored = load_token()
+    message = redact(message, stored["token"] if stored else None)
+    _json.dump({"ok": False, "error": code, "message": message}, sys.stderr)
     sys.stderr.write("\n")
     raise SystemExit(1)
