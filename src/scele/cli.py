@@ -52,8 +52,12 @@ class _CourseRef(click.ParamType):
             return local
         try:
             return api.resolve_course(_session(ctx.find_root()), ref)
-        except Exception as e:  # noqa: BLE001 - surface as a usage error
+        except api.CourseNotFoundError as e:
             self.fail(str(e), param, ctx)
+        except NotAuthenticatedError as e:
+            fail(str(e), code="not_authenticated")
+        except Exception as e:  # noqa: BLE001 - keep the JSON error contract
+            fail(f"{type(e).__name__}: {e}", code="request_failed")
 
 
 COURSE = _CourseRef()
@@ -477,18 +481,24 @@ def submit(ctx, ref, text, file_path, draft, dry_run, yes):
         return
     if not yes:
         verb = "submit for grading" if final else "save as draft"
-        p = _guard(lambda: api.submit_preview(s, ref, text, file_path))
-        click.echo(f"{p['assignment']}: due {p['due'] or 'n/a'} ({p['due_in'] or 'no deadline'})",
-                   err=True)
-        if p["past_cutoff"]:
-            click.echo("WARNING: the cutoff date has passed; SCELE will likely reject this.",
-                       err=True)
-        elif p["overdue"]:
-            click.echo("WARNING: past the due date (late submission).", err=True)
-        if p["will_replace"]:
-            click.echo(f"WARNING: replaces your existing submission "
-                       f"({p['existing_status']}: {', '.join(p['existing_files']) or 'online text'}).",
-                       err=True)
+        try:
+            p = api.submit_preview(s, ref, text, file_path)
+        except NotAuthenticatedError as e:
+            fail(str(e), code="not_authenticated")
+        except Exception as e:  # noqa: BLE001 - the preview is advisory, never a blocker
+            click.echo(f"(could not check deadline or existing submission: {e})", err=True)
+            p = None
+        if p:
+            click.echo(f"{p['assignment']}: due {p['due'] or 'n/a'} "
+                       f"({p['due_in'] or 'no deadline'})", err=True)
+            if p["past_cutoff"]:
+                click.echo("WARNING: the cutoff date has passed; SCELE will likely reject this.",
+                           err=True)
+            elif p["overdue"]:
+                click.echo("WARNING: past the due date (late submission).", err=True)
+            if p["will_replace"]:
+                click.echo(f"WARNING: replaces your existing submission ({p['existing_status']}: "
+                           f"{', '.join(p['existing_files']) or 'online text'}).", err=True)
         click.confirm(f"{verb.capitalize()}: {what} -> assignment {ref}?", abort=True, err=True)
     if text:
         res = _guard(lambda: api.submit_text(s, ref, text, final))

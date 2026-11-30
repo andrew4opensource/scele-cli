@@ -70,6 +70,38 @@ def test_tool_call_reports_cli_errors():
     assert out[0]["result"]["isError"] is True
 
 
+def test_malformed_params_get_an_error_and_the_server_keeps_going():
+    out = _rpc(False,
+               {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": ["x"]},
+               {"jsonrpc": "2.0", "id": 2, "method": "tools/call",
+                "params": {"name": "scele_courses", "arguments": "x"}},
+               {"jsonrpc": "2.0", "id": 3, "method": "ping"})
+    assert out[0]["error"]["code"] == -32602 and out[1]["error"]["code"] == -32602
+    assert out[2]["result"] == {}
+
+
+def test_unexpected_exception_becomes_an_internal_error(monkeypatch):
+    monkeypatch.setattr(mcp, "call_tool", lambda *a, **k: 1 / 0)
+    out = _rpc(False,
+               {"jsonrpc": "2.0", "id": 1, "method": "tools/call",
+                "params": {"name": "scele_courses", "arguments": {}}},
+               {"jsonrpc": "2.0", "id": 2, "method": "ping"})
+    assert out[0]["error"]["code"] == -32603 and out[1]["result"] == {}
+
+
+def test_a_tool_cannot_read_the_json_rpc_stream(monkeypatch):
+    seen = []
+    monkeypatch.setattr(api, "my_courses", lambda s: [])
+    monkeypatch.setattr("scele.cli._session", lambda ctx: object())
+    import sys
+    real = sys.stdin
+    monkeypatch.setattr(api, "courses_in_category", lambda s, c: seen.append(sys.stdin.read()) or [])
+    out = _rpc(False, {"jsonrpc": "2.0", "id": 1, "method": "tools/call",
+                       "params": {"name": "scele_category", "arguments": {"category_id": "1"}}})
+    assert out[0]["result"]["isError"] is False
+    assert seen == [""] and sys.stdin is real
+
+
 def test_unknown_method_and_bad_json():
     stdin = io.StringIO('not json\n{"jsonrpc":"2.0","id":9,"method":"nope"}\n')
     stdout = io.StringIO()

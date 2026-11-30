@@ -22,6 +22,7 @@ import sys
 import time
 import urllib.error
 import urllib.request
+from urllib.parse import urlparse
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -147,7 +148,13 @@ def _read_text(path: Path) -> str:
 
 
 def _write_json(path: Path, obj) -> None:
-    path.write_text(json.dumps(obj, ensure_ascii=False, indent=2), encoding="utf-8")
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as fh:
+        fh.write(json.dumps(obj, ensure_ascii=False, indent=2))
+    try:
+        path.chmod(0o600)
+    except (OSError, NotImplementedError):
+        pass
 
 
 def _append_event(name: str, event: dict) -> None:
@@ -219,6 +226,8 @@ def deliver(url: str, headers: dict, payload: dict, retries: int = 3) -> dict:
             last_err = f"HTTP {e.code}"
         except (urllib.error.URLError, OSError, TimeoutError) as e:
             last_err = str(e)
+        except ValueError as e:
+            return {"event": "webhook", "url": url, "error": f"invalid request: {e}"}
         if attempt < retries - 1:
             time.sleep(2 ** attempt)
     return {"event": "webhook", "url": url, "error": last_err}
@@ -253,6 +262,13 @@ def parse_notify(spec: str) -> tuple[str, str]:
         raise WatchError("telegram needs telegram:<bot-token>:<chat-id>")
     if kind == "discord" and not value.startswith("https://"):
         raise WatchError("discord needs the https:// webhook URL")
+    if kind == "ntfy":
+        if value.startswith(("http://", "https://")):
+            parsed = urlparse(value)
+            if not parsed.netloc or not parsed.path.strip("/"):
+                raise WatchError("ntfy URL must look like https://host/<topic>")
+        elif not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", value):
+            raise WatchError("ntfy topic may only contain letters, digits, '_' and '-'")
     return kind, value
 
 
@@ -313,7 +329,7 @@ def send_notification(spec: str, title: str, body: str) -> dict:
         url = f"https://api.telegram.org/bot{token}/sendMessage"
         payload = {"chat_id": chat, "text": text[:4000]}
     else:
-        if value.startswith("http"):
+        if value.startswith(("http://", "https://")):
             root, _, topic = value.rstrip("/").rpartition("/")
         else:
             root, topic = "https://ntfy.sh", value
@@ -328,7 +344,12 @@ def _fire_notifiers(cfg: dict, event: dict) -> None:
         return
     title, body = notify_text(event)
     for spec in cfg["notify"]:
-        _append_event(cfg["name"], send_notification(spec, title, body))
+        try:
+            result = send_notification(spec, title, body)
+        except Exception as e:  # noqa: BLE001 - a bad target must never stop the watch
+            result = {"event": "notify", "target": spec.partition(":")[0],
+                      "error": type(e).__name__}
+        _append_event(cfg["name"], result)
 
 
 def _parse_headers(pairs: list[str]) -> dict:
@@ -350,7 +371,7 @@ def create(name: str, command: list[str], *, interval: int, webhooks: list[str],
     d = _dir(name)
     if d.exists() and _status(d) == "running":
         raise WatchError(f"watch {name!r} is already running; stop it first")
-    d.mkdir(parents=True, exist_ok=True)
+    d.mkdir(parents=True, exist_ok=True, mode=0o700)
     cfg = {
         "name": _slug(name),
         "command": list(command),

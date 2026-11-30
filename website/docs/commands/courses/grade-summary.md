@@ -52,7 +52,7 @@ GradeSummary
 
 ## Notes
 
-- Course and category totals are skipped; only leaf items count.
+- Course and category totals are skipped; only leaf items count. SCELE publishes a leaf's weight relative to its own category, so each leaf is scaled by the weights of the categories above it. If a category has no published weight it is treated as 100% and `note` says so.
 - If some items have no published weight, the leftover weight is split equally between them and `note` says so. Treat the result as an estimate then.
 - `achievable: false` means the needed average is above 100%.
 - Instructor-side rules (drop lowest, extra credit) are not modelled.

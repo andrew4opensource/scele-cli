@@ -44,7 +44,8 @@ ActionResult & {dest, dry_run, courses, new, updated, unchanged, errors, files[]
 
 ## Notes
 
-- One failed file does not stop the run; it is reported with `status: "error"` and `ok: false`.
+- One failed file or course does not stop the run; it is reported with `status: "error"` and `ok: false`, and the manifest is still saved so finished files are not downloaded again.
+- Folder resources keep their subfolders: `<section>/<subfolder>/<file>`.
 - Deleted-on-SCELE files are never removed locally.
 - External links (`url` activities) are skipped.
 

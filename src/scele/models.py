@@ -60,6 +60,7 @@ class Resource:
     filesize: int | None = None
     section: str = ""
     modified: int | None = None
+    filepath: str = ""
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -174,6 +175,8 @@ class Grade:
     feedback: str = ""
     graded: str = ""
     weight: str = ""
+    category_id: str = ""
+    instance: str = ""
 
     def to_dict(self) -> dict:
         return asdict(self)

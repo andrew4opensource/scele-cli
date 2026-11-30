@@ -109,17 +109,27 @@ def call_tool(group: click.Group, defs: dict, name: str, args: dict,
     argv = ["-c", command.name, *build_argv(command, args or {}, allow_writes)]
     out, err = io.StringIO(), io.StringIO()
     code = 0
-    with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
-        try:
-            group.main(args=argv, standalone_mode=False, prog_name="scele")
-        except SystemExit as e:
-            code = e.code if isinstance(e.code, int) else 1
-        except click.ClickException as e:
-            err.write(json.dumps({"ok": False, "error": "request_failed", "message": e.format_message()}))
-            code = 1
-        except click.Abort:
-            err.write(json.dumps({"ok": False, "error": "request_failed", "message": "aborted"}))
-            code = 1
+    real_stdin, sys.stdin = sys.stdin, io.StringIO("")
+    try:
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            try:
+                group.main(args=argv, standalone_mode=False, prog_name="scele")
+            except SystemExit as e:
+                code = e.code if isinstance(e.code, int) else 1
+            except click.ClickException as e:
+                err.write(json.dumps({"ok": False, "error": "request_failed",
+                                      "message": e.format_message()}))
+                code = 1
+            except click.Abort:
+                err.write(json.dumps({"ok": False, "error": "request_failed",
+                                      "message": "aborted"}))
+                code = 1
+            except Exception as e:  # noqa: BLE001 - a tool failure must not end the server
+                err.write(json.dumps({"ok": False, "error": "request_failed",
+                                      "message": f"{type(e).__name__}: {e}"}))
+                code = 1
+    finally:
+        sys.stdin = real_stdin
     text = out.getvalue().strip() if code == 0 else (err.getvalue().strip() or out.getvalue().strip())
     return {"isError": code != 0, "content": [{"type": "text", "text": text or "(no output)"}]}
 
@@ -129,9 +139,13 @@ def handle(group: click.Group, defs: dict, msg: dict, allow_writes: bool) -> dic
     method, mid = msg.get("method"), msg.get("id")
     if mid is None:
         return None
+    params = msg.get("params")
+    if params is not None and not isinstance(params, dict):
+        return _error(mid, -32602, "params must be an object")
+    params = params or {}
     if method == "initialize":
         result = {
-            "protocolVersion": (msg.get("params") or {}).get("protocolVersion", PROTOCOL_VERSION),
+            "protocolVersion": params.get("protocolVersion", PROTOCOL_VERSION),
             "capabilities": {"tools": {}},
             "serverInfo": {"name": "scele", "version": __version__},
         }
@@ -140,13 +154,18 @@ def handle(group: click.Group, defs: dict, msg: dict, allow_writes: bool) -> dic
     elif method == "tools/list":
         result = {"tools": [d["spec"] for d in defs.values()]}
     elif method == "tools/call":
-        params = msg.get("params") or {}
-        result = call_tool(group, defs, params.get("name", ""), params.get("arguments") or {},
+        arguments = params.get("arguments")
+        if arguments is not None and not isinstance(arguments, dict):
+            return _error(mid, -32602, "arguments must be an object")
+        result = call_tool(group, defs, str(params.get("name", "")), arguments or {},
                            allow_writes)
     else:
-        return {"jsonrpc": "2.0", "id": mid,
-                "error": {"code": -32601, "message": f"method not found: {method}"}}
+        return _error(mid, -32601, f"method not found: {method}")
     return {"jsonrpc": "2.0", "id": mid, "result": result}
+
+
+def _error(mid, code: int, message: str) -> dict:
+    return {"jsonrpc": "2.0", "id": mid, "error": {"code": code, "message": message}}
 
 
 def serve(group: click.Group, allow_writes: bool = False, stdin=None, stdout=None) -> None:
@@ -160,10 +179,12 @@ def serve(group: click.Group, allow_writes: bool = False, stdin=None, stdout=Non
         try:
             msg = json.loads(line)
         except json.JSONDecodeError:
-            reply = {"jsonrpc": "2.0", "id": None,
-                     "error": {"code": -32700, "message": "parse error"}}
+            reply = _error(None, -32700, "parse error")
         else:
-            reply = handle(group, defs, msg, allow_writes) if isinstance(msg, dict) else None
+            try:
+                reply = handle(group, defs, msg, allow_writes) if isinstance(msg, dict) else None
+            except Exception as e:  # noqa: BLE001 - one bad request must not end the server
+                reply = _error(msg.get("id"), -32603, f"internal error: {type(e).__name__}")
         if reply is not None:
-            stdout.write(json.dumps(reply, ensure_ascii=False) + "\n")
+            stdout.write(json.dumps(reply) + "\n")
             stdout.flush()

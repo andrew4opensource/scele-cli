@@ -22,6 +22,10 @@ from .textutil import clean_html, duration, parse_wib, until, wib
 _FILE_MODS = {"resource", "folder", "url"}
 
 
+class CourseNotFoundError(RequestFailedError):
+    pass
+
+
 # ---------------------------------------------------------------- helpers
 
 def _course_module(s: SceleSession, cmid: str) -> dict:
@@ -120,9 +124,9 @@ def resolve_course(s: SceleSession, ref: str) -> str:
     if len(hits) == 1:
         return hits[0].id
     if not hits:
-        raise RequestFailedError(f"no enrolled course matches {ref!r}")
+        raise CourseNotFoundError(f"no enrolled course matches {ref!r}")
     options = ", ".join(f"{c.id} ({c.shortname})" for c in hits[:6])
-    raise RequestFailedError(f"{ref!r} matches several courses: {options}")
+    raise CourseNotFoundError(f"{ref!r} matches several courses: {options}")
 
 
 def course_detail(s: SceleSession, course_id: str) -> CourseDetail:
@@ -242,6 +246,7 @@ def resources(s: SceleSession, course_id: str) -> list[Resource]:
                     filesize=f.get("filesize"),
                     section=clean_html(sec.get("name")),
                     modified=f.get("timemodified"),
+                    filepath=f.get("filepath") or "",
                 ))
     return out
 
@@ -428,6 +433,8 @@ def grades(s: SceleSession, course_id: str) -> list[Grade]:
                 feedback=clean_html(item.get("feedback"), 500),
                 graded=wib(item.get("gradedategraded")),
                 weight=clean_html(item.get("weightformatted")),
+                category_id=str(item.get("categoryid") or ""),
+                instance=str(item.get("iteminstance") or ""),
             ))
     return out
 
@@ -444,16 +451,35 @@ def _number(text: str) -> float | None:
 def summarize_grades(course_id: str, items: list[Grade], target: float | None = None) -> GradeSummary:
     """Weighted running grade for a course, plus what the remaining work must average to hit a target.
 
-    Only leaf items count (course/category totals are skipped). Items without a published
-    weight share the remaining weight equally.
+    Only leaf items count. SCELE publishes a leaf's weight relative to its own category, so each
+    leaf is scaled by the weights of the categories above it. Items without a published weight
+    share what is left of their category equally.
     """
     leaves = [g for g in items if g.type not in _AGGREGATE_TYPES]
-    weights = [_number(g.weight) for g in leaves]
-    known = sum(w for w in weights if w is not None)
-    missing = [i for i, w in enumerate(weights) if w is None]
-    if missing:
-        share = max(100.0 - known, 0.0) / len(missing) if known < 100 else 0.0
-        weights = [share if w is None else w for w in weights]
+    cats = {g.instance: g for g in items if g.type == "category" and g.instance}
+    raw = [_number(g.weight) for g in leaves]
+    by_cat: dict[str, list[int]] = {}
+    for i, g in enumerate(leaves):
+        by_cat.setdefault(g.category_id, []).append(i)
+    missing: list[int] = []
+    weights = list(raw)
+    for idxs in by_cat.values():
+        gaps = [i for i in idxs if raw[i] is None]
+        known = sum(raw[i] for i in idxs if raw[i] is not None)
+        for i in gaps:
+            weights[i] = max(100.0 - known, 0.0) / len(gaps)
+        missing += gaps
+    unknown_category = False
+    for i, g in enumerate(leaves):
+        cid, seen = g.category_id, set()
+        while cid in cats and cid not in seen:
+            seen.add(cid)
+            cw = _number(cats[cid].weight)
+            if cw is None:
+                unknown_category = True
+            else:
+                weights[i] *= cw / 100
+            cid = cats[cid].category_id
     graded = [(w, _number(g.percentage)) for g, w in zip(leaves, weights)
               if _number(g.percentage) is not None and g.grade not in ("", "-")]
     weight_total = sum(weights)
@@ -470,10 +496,12 @@ def summarize_grades(course_id: str, items: list[Grade], target: float | None = 
     if not weight_total:
         out.note = "no weighted grade items found"
         return out
-    if not missing:
-        out.note = "weights taken from SCELE"
-    else:
-        out.note = "some items had no published weight; remaining weight split equally"
+    notes = []
+    if missing:
+        notes.append("some items had no published weight; remaining weight split equally")
+    if unknown_category:
+        notes.append("a category had no published weight; treated as 100%")
+    out.note = "; ".join(notes) or "weights taken from SCELE"
     if target is not None:
         out.target = float(target)
         if remaining <= 0:

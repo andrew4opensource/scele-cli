@@ -67,6 +67,26 @@ def test_cli_uses_alias_for_course_argument(monkeypatch):
     assert seen == ["4234"]
 
 
+def test_logged_out_name_lookup_keeps_the_json_error_contract(monkeypatch):
+    from scele.session import NotAuthenticatedError
+
+    def boom(s, ref):
+        raise NotAuthenticatedError("not authenticated; run `scele login`")
+
+    monkeypatch.setattr(api, "resolve_course", boom)
+    result = CliRunner().invoke(cli.main, ["-c", "grades", "pbp"])
+    assert result.exit_code == 1
+    assert '"error": "not_authenticated"' in result.output
+
+
+def test_ambiguous_name_is_still_a_usage_error(monkeypatch):
+    def amb(s, ref):
+        raise api.CourseNotFoundError("matches several courses")
+
+    monkeypatch.setattr(api, "resolve_course", amb)
+    assert CliRunner().invoke(cli.main, ["grades", "pem"]).exit_code == 2
+
+
 def test_alias_commands():
     runner = CliRunner()
     assert runner.invoke(cli.main, ["alias", "set", "pbp", "4234"]).exit_code == 0

@@ -48,6 +48,53 @@ def test_sync_redownloads_when_modified_changes(monkeypatch, tmp_path):
     assert out["updated"] == 1 and len(calls) == 2
 
 
+def test_failing_course_does_not_lose_progress_on_the_others(monkeypatch, tmp_path):
+    calls = []
+    _setup(monkeypatch, tmp_path, calls, modified=1)
+    monkeypatch.setattr(api, "my_courses", lambda s: [
+        Course(id="2", name="A", url="", shortname="A"),
+        Course(id="3", name="B", url="", shortname="B"),
+    ])
+    good = api.resources
+
+    def flaky(s, cid):
+        if cid == "2":
+            raise RuntimeError("no access")
+        return good(s, cid)
+
+    monkeypatch.setattr(api, "resources", flaky)
+    out = sync.sync(object(), [], tmp_path)
+    assert out["ok"] is False and out["errors"] == 1 and out["new"] == 1
+    assert (tmp_path / sync.MANIFEST).exists()
+    assert sync.sync(object(), [], tmp_path)["unchanged"] == 1 and len(calls) == 1
+
+
+def test_same_filename_in_different_subfolders_is_kept_apart(monkeypatch, tmp_path):
+    calls = []
+    monkeypatch.setattr(api, "my_courses",
+                        lambda s: [Course(id="2", name="D", url="", shortname="DDP2")])
+    monkeypatch.setattr(api, "resources", lambda s, cid: [
+        Resource(cmid="10", name="F", type="folder", filename="s.pdf", section="W1", filesize=1,
+                 fileurl=f"https://x/webservice/pluginfile.php/{p}/s.pdf", modified=1,
+                 filepath=f"/{p}/")
+        for p in ("a", "b")
+    ])
+
+    def fake_download(s, url, out_dir, progress=None):
+        calls.append(url)
+        out_dir.mkdir(parents=True, exist_ok=True)
+        p = out_dir / "s.pdf"
+        p.write_bytes(b"1")
+        return p
+
+    monkeypatch.setattr(api, "download", fake_download)
+    sync.sync(object(), [], tmp_path)
+    assert (tmp_path / "DDP2" / "W1" / "a" / "s.pdf").is_file()
+    assert (tmp_path / "DDP2" / "W1" / "b" / "s.pdf").is_file()
+    again = sync.sync(object(), [], tmp_path)
+    assert again["unchanged"] == 2 and len(calls) == 2
+
+
 def test_sync_dry_run_writes_nothing(monkeypatch, tmp_path):
     calls = []
     _setup(monkeypatch, tmp_path, calls, modified=1)

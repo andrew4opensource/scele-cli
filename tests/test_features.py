@@ -46,6 +46,37 @@ def test_grade_summary_splits_unweighted_items_equally():
     assert "split equally" in out.note
 
 
+def test_grade_summary_scales_leaf_weights_by_category_weight():
+    def leaf(name, w, pct, cat, grade="x"):
+        g = _g(name, w, pct, grade=grade)
+        g.category_id = cat
+        return g
+
+    exams = _g("Exams", "40.00 %", "", type="category")
+    exams.instance, exams.category_id = "20", "1"
+    work = _g("Work", "60.00 %", "", type="category")
+    work.instance, work.category_id = "10", "1"
+    items = [
+        leaf("HW1", "50.00 %", "100.00 %", "10"),
+        leaf("HW2", "50.00 %", "100.00 %", "10"),
+        leaf("Midterm", "100.00 %", "-", "20", grade="-"),
+        work, exams,
+    ]
+    out = api.summarize_grades("1", items, target=90)
+    assert out.weight_total == 100 and out.weight_graded == 60
+    assert out.current_percent == 100.0 and out.max_possible_percent == 100.0
+    assert out.needed_percent_on_remaining == 75.0
+    assert out.note == "weights taken from SCELE"
+
+
+def test_grade_summary_notes_unweighted_category():
+    cat = _g("Work", "", "", type="category")
+    cat.instance, cat.category_id = "10", "1"
+    a = _g("HW1", "100.00 %", "50.00 %")
+    a.category_id = "10"
+    assert "treated as 100%" in api.summarize_grades("1", [a, cat]).note
+
+
 def test_grade_summary_with_nothing_weighted():
     assert "no weighted" in api.summarize_grades("1", []).note
 
@@ -154,6 +185,17 @@ def test_submit_preview_warns_about_replacing_and_lateness(tmp_path):
     assert out["overdue"] is True and out["past_cutoff"] is False
     assert out["will_replace"] is True and out["existing_files"] == ["old.pdf"]
     assert out["payload"] == {"type": "file", "name": "r.pdf", "bytes": 5}
+
+
+def test_failing_preview_does_not_block_an_interactive_submit(monkeypatch):
+    sent = []
+    monkeypatch.setattr(cli, "_session", lambda ctx: object())
+    monkeypatch.setattr(api, "submit_preview",
+                        lambda *a, **k: (_ for _ in ()).throw(RequestFailedError("boom")))
+    monkeypatch.setattr(api, "submit_text", lambda s, ref, text, final: sent.append(ref) or {"ok": True})
+    result = CliRunner().invoke(cli.main, ["-c", "submit", "2", "--text", "hi"], input="y\n")
+    assert result.exit_code == 0, result.output
+    assert sent == ["2"]
 
 
 def test_submit_dry_run_never_writes(monkeypatch):

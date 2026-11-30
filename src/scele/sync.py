@@ -6,7 +6,7 @@ from pathlib import Path
 
 from . import api
 from .models import Course
-from .session import SceleSession
+from .session import NotAuthenticatedError, SceleSession
 
 MANIFEST = ".scele-sync.json"
 _UNSAFE = re.compile(r'[\\/:*?"<>|\x00-\x1f]')
@@ -31,8 +31,11 @@ def sync_course(s: SceleSession, course, dest: Path, manifest: dict,
     for r in api.resources(s, course.id):
         if not r.fileurl or "pluginfile.php" not in r.fileurl:
             continue
-        key = f"{course.id}:{r.cmid}:{r.filename}"
+        key = f"{course.id}:{r.cmid}:{r.filepath}{r.filename}"
         folder = root / safe_name(r.section)
+        for part in r.filepath.split("/"):
+            if part:
+                folder = folder / safe_name(part)
         prev = manifest.get(key)
         fresh = (prev and prev.get("size") == r.filesize and prev.get("modified") == r.modified
                  and (dest / prev.get("path", "")).is_file())
@@ -71,11 +74,19 @@ def sync(s: SceleSession, course_ids: list[str], dest: Path, dry_run: bool = Fal
     manifest_path = dest / MANIFEST
     manifest = _load(manifest_path)
     files: list[dict] = []
-    for c in courses:
-        files.extend(sync_course(s, c, dest, manifest, dry_run))
-    if not dry_run:
-        manifest_path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2),
-                                 encoding="utf-8")
+    try:
+        for c in courses:
+            try:
+                files.extend(sync_course(s, c, dest, manifest, dry_run))
+            except NotAuthenticatedError:
+                raise
+            except Exception as e:  # noqa: BLE001 - keep going with the other courses
+                files.append({"course": c.shortname or c.id, "section": "", "file": "",
+                              "size": None, "status": "error", "path": "", "error": str(e)})
+    finally:
+        if not dry_run:
+            manifest_path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2),
+                                     encoding="utf-8")
     count = lambda st: sum(1 for f in files if f["status"] == st)  # noqa: E731
     return {
         "ok": count("error") == 0,

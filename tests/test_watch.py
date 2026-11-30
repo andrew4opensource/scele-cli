@@ -131,6 +131,43 @@ def test_parse_notify_validates_specs():
             watch.parse_notify(bad)
 
 
+@pytest.mark.parametrize("bad", ["ntfy:https-alerts/x", "ntfy:https://host",
+                                 "ntfy:has space", "ntfy:" + "a" * 65])
+def test_parse_notify_rejects_malformed_ntfy(bad):
+    with pytest.raises(watch.WatchError):
+        watch.parse_notify(bad)
+
+
+def test_ntfy_topic_starting_with_http_is_a_topic_not_a_url():
+    assert watch.parse_notify("ntfy:http-alerts") == ("ntfy", "http-alerts")
+
+
+def test_deliver_reports_invalid_urls_instead_of_raising():
+    log = watch.deliver("not a url", {}, {"a": 1}, retries=1)
+    assert "error" in log
+
+
+def test_a_crashing_notifier_never_stops_the_watch(monkeypatch):
+    monkeypatch.setattr(watch, "run_command", _capture([_ok([{"id": 1}]), _ok([{"id": 2}])]))
+    monkeypatch.setattr(watch, "send_notification",
+                        lambda *a, **k: (_ for _ in ()).throw(RuntimeError("boom")))
+    watch.create("w", ["courses"], interval=30, webhooks=[], headers=[], on="change",
+                 notify=["desktop"])
+    watch.tick("w")
+    assert watch.tick("w")["event"] == "change"
+    assert any(e.get("event") == "notify" and e.get("error") == "RuntimeError"
+               for e in watch.events("w"))
+
+
+@pytest.mark.skipif(os.name == "nt", reason="POSIX permissions")
+def test_watch_config_with_notify_secrets_is_private():
+    watch.create("w", ["courses"], interval=30, webhooks=[], headers=[], on="change",
+                 notify=["telegram:123:abc:-100"])
+    d = watch._dir("w")
+    assert (d / "watch.json").stat().st_mode & 0o077 == 0
+    assert d.stat().st_mode & 0o077 == 0
+
+
 def test_create_rejects_bad_notify_before_writing_anything():
     with pytest.raises(watch.WatchError):
         watch.create("w", ["courses"], interval=30, webhooks=[], headers=[], on="change",

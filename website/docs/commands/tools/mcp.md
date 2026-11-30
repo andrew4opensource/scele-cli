@@ -35,6 +35,7 @@ Run `scele login` once first; the server uses the stored token (and `SCELE_PROFI
 - Never exposed: `login`, `logout`, `update`, `skill`, `tui`, `watch`, `alias`, `mcp`, `completion`.
 - With `--allow-writes`, write tools run without the interactive prompt, so rely on your client's own tool-approval step.
 - Argument values are passed after `--`, so a value like `--yes` is treated as text, never as a flag.
+- A malformed request gets a JSON-RPC error and the server keeps running; tools cannot read the JSON-RPC input stream.
 - It speaks newline-delimited JSON-RPC on stdout until stdin closes; it prints no single JSON document.
 
 ## See also
