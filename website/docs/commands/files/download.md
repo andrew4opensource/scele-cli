@@ -15,7 +15,7 @@ or `assignment-detail`.
 ## Usage
 
 ``` bash
-scele download <target> [-o <out_dir>]
+scele download <target> [-o <out_dir>] [--force]
 ```
 
 ## Arguments
@@ -29,6 +29,7 @@ scele download <target> [-o <out_dir>]
 | Flag | Type | Description |
 | --- | --- | --- |
 | `-o`, `--out-dir` | value | Output dir. |
+| `--force` | flag | Overwrite an existing file of the same name. |
 
 ## Example
 
@@ -58,7 +59,7 @@ ActionResult & {path: string}
 
 - The token is attached to the request automatically: a pluginfile URL pasted from a browser will not work without it, which is exactly why this command exists.
 - An activity cmid that is not a file resource returns `request_failed`.
-- Existing files in the destination are overwritten.
+- An existing file of the same name is never replaced unless you pass `--force`; without it the command fails with `request_failed`. A partial file is removed if the download fails.
 
 ## See also
 

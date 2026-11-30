@@ -98,6 +98,8 @@ Markdown; `scele completion bash|zsh|fish` prints a completion script (not JSON)
 `scele mcp [--allow-writes]` serves the same commands as MCP tools over stdio (not a
 one-shot command; don't call it from a script).
 
+`scele skill [--project] [--dir PATH] [--uninstall]` installs or removes this skill (no login needed).
+
 `scele tui` launches an interactive terminal UI over the same data (needs the `[tui]`
 extra: `pipx inject scele-cli textual`); it prints no JSON document.
 
@@ -107,10 +109,10 @@ reports `current` vs `target`. It also refreshes any installed copy of this skil
 (`~/.claude/skills/scele/`, `./.claude/skills/scele/`) to the same release; see `skill_updated`. Don't run it unless the user asks.
 
 Writes — confirm with the user first; `post`/`reply`/`submit` also need `--yes`:
-`enrol <course> [--key K]`, `subscribe <forum> [--off]`,
+`enrol <course> [--key K] [--instance ID]`, `subscribe <forum> [--off]`,
 `post <forum> --subject S --message M --yes`, `reply <post> --message M [--subject S] --yes`,
 `submit <ref> (--text T | --file PATH) [--draft] [--dry-run] --yes`,
-`download <cmid|pluginfile-url> [-o dir]`,
+`download <cmid|pluginfile-url> [-o dir] [--force]` (refuses to replace an existing file unless `--force`),
 `sync [courses...] [-o dir] [--dry-run]` (writes files locally; only new/changed ones download),
 `alias set|ls|rm`.
 

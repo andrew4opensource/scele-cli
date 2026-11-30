@@ -7,7 +7,7 @@
 
 - **Name**: scele-cli
 - **Repo**: Andrew4Coding/scele-cli
-- **Current version**: 0.2.0
+- **Current version**: 0.2.4
 - **Base URL**: `https://scele.cs.ui.ac.id`
 - **Target platform**: Moodle 4.x, mobile web-service API
 
@@ -36,11 +36,10 @@
 - Added `watch` command group: background monitor for any subcommand, git-style unified diff
   of canonical JSON output, webhook notifications.
 - Added the interactive TUI (`scele tui`, `[tui]` extra → `textual`); dashboard/course/
-  forum/assignment/quiz screens over the same data as the CLI.
+  forum/assignment screens over the same data as the CLI.
 - v0.2.0 (PR #4, merged to `main`) — replaced HTML scraping with the Moodle mobile
   web-service API. New commands: `course-detail`, `people`, `grades`, `course-updates`,
-  `deadlines`, `calendar`, `notifications`, `assignment-detail`, `submit`,
-  `quiz-review`, `quiz-attempt`, `quiz-answer`, `quiz-start`. Dropped
+  `deadlines`, `calendar`, `notifications`, `assignment-detail`, `submit`. Dropped
   `beautifulsoup4` / `lxml`. `forums` now returns forum *instance* ids.
 - Packaging: switched the prebuilt binary from PyInstaller onefile to `--onedir`
   (commits f16b092, 62c9882, 13d5f4c); `install-bin.sh`/`.ps1` unpack the tarball
@@ -48,6 +47,12 @@
 - Installer UX: modernized all four installation scripts (`install-bin.sh`, `install.sh`,
   `install-bin.ps1`, `install.ps1`) with Slant ASCII branding banner, progress/spinner
   animations, step indicators, error capturing, and quick-start onboarding summary cards.
+- Interactive quiz commands were removed (#6); read-only `quizzes` returned later.
+- v0.2.4 — `scele update` and `scele skill`.
+- PR #12 security hardening: credential POSTs never follow cross-origin redirects; `download`
+  refuses to overwrite without `--force`; config/watch dirs 0700, token/watch files 0600.
+- PR #13 product improvements: `today`, `since`, `sync`, `search`, `grade-summary`, `quizzes`,
+  `alias`, `profiles`/`--profile`, `doctor`, `completion`, `mcp`, `-f md`, `watch --notify`.
 
 ## `watch` design notes
 
