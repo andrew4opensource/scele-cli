@@ -60,6 +60,8 @@ RETURNS: dict[str, str] = {
     "quizzes": "QuizInfo[]",
     "search": "SearchHit[]",
     "since": "Change[]",
+    "mcp": "serves MCP JSON-RPC over stdio until stdin closes (no JSON document); "
+           "read-only tools unless --allow-writes",
     "doctor": "{ok: bool, checks: {name, ok, detail, required}[]}",
     "completion": "raw shell script on stdout (not JSON); pipe into `eval` or a file",
     "alias": "subcommands: set <name> <course> -> ActionResult & {name, course_id}; "
@@ -106,6 +108,7 @@ EXAMPLES: dict[str, str] = {
     "quizzes": "scele quizzes 4234",
     "search": "scele search rekursi --course pbp --forums",
     "since": "scele since 2d",
+    "mcp": "scele mcp   # then add it to your MCP client as a stdio server",
     "doctor": "scele doctor",
     "completion": "eval \"$(scele completion zsh)\"",
     "alias": "scele alias set pbp 4234 && scele grades pbp",

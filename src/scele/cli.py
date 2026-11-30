@@ -592,6 +592,16 @@ def sync(ctx, course_ids, out_dir, dry_run):
 
 
 @main.command()
+@click.option("--allow-writes", is_flag=True,
+              help="Also expose state-changing commands (post, reply, submit, enrol, subscribe, "
+                   "sync, download). Off by default.")
+def mcp(allow_writes):
+    """Run an MCP server on stdio so AI clients can call scele commands as tools."""
+    from .mcp import serve
+    serve(main, allow_writes)
+
+
+@main.command()
 def tui():
     """Launch the interactive TUI.
 
