@@ -55,7 +55,7 @@ Treat `scele schema` as the **source of truth** — parse it, don't hard-code co
 | stderr | On failure only: `{"ok": false, "error": "<code>", "message": "<text>"}` |
 | exit code | `0` success, `1` any error |
 | compact | `-c` **before** the subcommand for single-line JSON: `scele -c courses` |
-| format | `-f json` / `-f yaml` / `-f table` to force a format |
+| format | `-f json` / `-f yaml` / `-f table` / `-f md` to force a format |
 
 Error codes: `not_authenticated`, `login_failed`, `request_failed`, `watch_not_found`.
 
@@ -91,10 +91,12 @@ scele thread <d>              → posts w/ id + parent
 `course-updates <id>`, `deadlines`, `calendar`, `notifications`, `categories [--id N]`,
 `category <id>`, `course <id>`, `forums <id>`, `forum <id>`, `thread <d>`,
 `assignments <id>`, `assignment <cmid>`, `assignment-detail <ref>`,
-`quizzes <id>`, `quiz <cmid>`, `quiz-review <attempt>`, `quiz-attempt <attempt>`, `resources <id>`, `announcements`.
+`grade-summary <id>`, `quizzes <id>`, `search <words...>`, `resources <id>`, `announcements`, `today`, `since [SPAN]`, `profiles`, `doctor`.
 
 **Writes** (ask the human first; `post`/`reply`/`submit` also need `--yes`): `enrol`,
-`subscribe`, `post`, `reply`, `submit`, `download`.
+`subscribe`, `post`, `reply`, `submit`, `download` (`--force` to overwrite), `sync`, `alias`.
+
+Other: `schema`, `skill`, `update`, `completion`, `mcp`, `tui`, `watch`; global `--profile NAME`.
 
 ### Examples
 

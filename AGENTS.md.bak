@@ -75,6 +75,8 @@ Global: `--profile NAME` / `SCELE_PROFILE` selects a stored account; `-f md` pri
 `scele completion bash|zsh|fish` prints a completion script; `scele mcp [--allow-writes]`
 serves the commands as MCP tools over stdio.
 
+`scele skill [--project] [--dir PATH] [--uninstall]` installs or removes this skill (no login needed).
+
 `scele tui` opens an interactive terminal UI over the same data (extra: `[tui]`); it
 prints no JSON document, so don't call it from a script.
 
@@ -84,11 +86,11 @@ reports `current` vs `target`. It also refreshes any installed copy of this skil
 (`~/.claude/skills/scele/`, `./.claude/skills/scele/`) to the same release; see `skill_updated`. Don't run it unless the user asks.
 
 Writes (ask the human first; `post`/`reply`/`submit` also need `--yes` to skip their prompt):
-`enrol <course> [--key K]`, `subscribe <forum> [--off]`,
+`enrol <course> [--key K] [--instance ID]`, `subscribe <forum> [--off]`,
 `post <forum> --subject S --message M --yes`, `reply <post> --message M [--subject S] --yes`,
 `submit <ref> (--text T | --file PATH) [--draft] [--dry-run] --yes`
 (`--dry-run` reports deadline state and whether an existing submission would be replaced; writes nothing),
-`download <cmid|pluginfile-url> [-o dir]`, `sync [courses...] [-o dir] [--dry-run]`,
+`download <cmid|pluginfile-url> [-o dir] [--force]` (refuses to replace an existing file unless `--force`), `sync [courses...] [-o dir] [--dry-run]`,
 `alias set|ls|rm`.
 
 Watch (background monitoring): `watch <cmd...> [--interval N] [--webhook URL]
