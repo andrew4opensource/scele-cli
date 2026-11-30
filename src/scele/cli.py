@@ -440,6 +440,19 @@ def download(ctx, target, out_dir):
 
 
 @main.command()
+@click.argument("course_ids", nargs=-1)
+@click.option("-o", "--out-dir", default="scele-files", show_default=True,
+              type=click.Path(file_okay=False), help="Folder to mirror resources into.")
+@click.option("--dry-run", is_flag=True, help="List what would be downloaded without writing files.")
+@click.pass_context
+def sync(ctx, course_ids, out_dir, dry_run):
+    """Mirror course resources into a folder; only new or changed files are fetched."""
+    from . import sync as _sync
+    s = _session(ctx)
+    _out(ctx, _guard(lambda: _sync.sync(s, list(course_ids), Path(out_dir), dry_run)))
+
+
+@main.command()
 def tui():
     """Launch the interactive TUI.
 

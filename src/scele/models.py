@@ -59,6 +59,7 @@ class Resource:
     filename: str = ""
     filesize: int | None = None
     section: str = ""
+    modified: int | None = None
 
     def to_dict(self) -> dict:
         return asdict(self)

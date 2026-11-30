@@ -39,6 +39,9 @@ RETURNS: dict[str, str] = {
     "post": "ActionResult & {url: string}",
     "reply": "ActionResult & {url: string}",
     "download": "ActionResult & {path: string}",
+    "sync": "ActionResult & {dest: string, dry_run: bool, courses: integer, new: integer, "
+            "updated: integer, unchanged: integer, errors: integer, "
+            "files: {course, section, file, size, status, path}[]}",
     "skill": "ActionResult & {path: string, scope: string}",
     "update": "ActionResult & {method: string, current: string, target: string, updated: bool, "
               "update_available?: bool, pending?: bool, skill_updated?: string[], skill_error?: string}",
@@ -82,6 +85,7 @@ EXAMPLES: dict[str, str] = {
     "post": "scele post 17474 --subject 'Hi' --message 'Hello' --yes",
     "reply": "scele reply 553756 --message 'Thanks' --yes",
     "download": "scele download 222038 -o ./dl",
+    "sync": "scele sync 4234 -o ~/scele --dry-run",
     "skill": "scele skill [--project] [--uninstall]",
     "update": "scele update [VERSION] [--check]",
     "tui": "scele tui",

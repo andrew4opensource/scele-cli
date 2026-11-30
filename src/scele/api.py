@@ -220,6 +220,7 @@ def resources(s: SceleSession, course_id: str) -> list[Resource]:
                     filename=f.get("filename") or "",
                     filesize=f.get("filesize"),
                     section=clean_html(sec.get("name")),
+                    modified=f.get("timemodified"),
                 ))
     return out
 
