@@ -121,6 +121,60 @@ def test_webhook_fires_on_change(monkeypatch):
     assert sent[0][2]["event"] == "change"
 
 
+# ---------------------------------------------------------------- notify presets
+
+def test_parse_notify_validates_specs():
+    assert watch.parse_notify("desktop") == ("desktop", "")
+    assert watch.parse_notify("ntfy:topic") == ("ntfy", "topic")
+    for bad in ("sms:123", "discord:", "discord:http://insecure", "telegram:onlytoken"):
+        with pytest.raises(watch.WatchError):
+            watch.parse_notify(bad)
+
+
+def test_create_rejects_bad_notify_before_writing_anything():
+    with pytest.raises(watch.WatchError):
+        watch.create("w", ["courses"], interval=30, webhooks=[], headers=[], on="change",
+                     notify=["nope"])
+    assert not watch._dir("w").exists()
+
+
+def test_notify_payloads_per_target(monkeypatch):
+    sent = []
+    monkeypatch.setattr(watch, "deliver",
+                        lambda url, headers, payload, retries=3:
+                        sent.append((url, payload)) or {"status": 200})
+    watch.send_notification("discord:https://discord.com/api/webhooks/1/x", "T", "body")
+    watch.send_notification("telegram:123:abc:-100", "T", "body")
+    watch.send_notification("ntfy:my-topic", "T", "body")
+    watch.send_notification("ntfy:https://ntfy.example.com/team", "T", "body")
+    assert sent[0][0].startswith("https://discord.com/") and "T" in sent[0][1]["content"]
+    assert sent[1][0] == "https://api.telegram.org/bot123:abc/sendMessage"
+    assert sent[1][1]["chat_id"] == "-100"
+    assert sent[2] == ("https://ntfy.sh", {"topic": "my-topic", "title": "T", "message": "body"})
+    assert sent[3][0] == "https://ntfy.example.com" and sent[3][1]["topic"] == "team"
+
+
+def test_notify_fires_on_change_and_log_hides_the_secret(monkeypatch):
+    monkeypatch.setattr(watch, "deliver", lambda *a, **k: {"status": 204})
+    monkeypatch.setattr(watch, "run_command",
+                        _capture([_ok([{"id": 1}]), _ok([{"id": 2}])]))
+    secret = "https://discord.com/api/webhooks/1/SECRETTOKEN"
+    watch.create("w", ["courses"], interval=30, webhooks=[], headers=[], on="change",
+                 notify=[f"discord:{secret}"])
+    watch.tick("w")
+    watch.tick("w")
+    log = json.dumps(watch.events("w"))
+    assert '"event": "notify"' in log and "SECRETTOKEN" not in log
+
+
+def test_notify_text_summarises_the_diff():
+    title, body = watch.notify_text({"watch": "dl", "event": "change", "added_lines": 2,
+                                     "removed_lines": 1,
+                                     "diff": "--- a\n+++ b\n-old\n+new1\n+new2"})
+    assert title == "scele watch dl: changed"
+    assert "+2 / -1" in body and "+new1" in body and "---" not in body
+
+
 def test_deliver_retries_then_records_error(monkeypatch):
     calls = []
 

@@ -502,16 +502,19 @@ def watch():
 @click.option("--webhook", "webhooks", multiple=True, help="Webhook URL to POST changes to (repeatable).")
 @click.option("--webhook-header", "headers", multiple=True,
               help="Header for webhook requests, 'Key: Value' (repeatable).")
+@click.option("--notify", "notify", multiple=True, metavar="TARGET",
+              help="Push changes to discord:<webhook-url>, telegram:<bot-token>:<chat-id>, "
+                   "ntfy:<topic-or-url>, or desktop (repeatable). Stored in the watch config.")
 @click.option("--on", type=click.Choice(["start", "change"]), default="change", show_default=True,
               help="Fire the webhook on the first capture too, or only on later changes.")
 @click.option("-d", "--detach", is_flag=True, help="Run in the background.")
 @click.pass_context
-def watch_start(ctx, command, name, interval, webhooks, headers, on, detach):
+def watch_start(ctx, command, name, interval, webhooks, headers, notify, on, detach):
     """Start watching COMMAND (any scele subcommand with its arguments)."""
     wname = name or "-".join(command) or "watch"
     cfg = _guard(lambda: _watch.create(
         wname, list(command), interval=interval,
-        webhooks=list(webhooks), headers=list(headers), on=on))
+        webhooks=list(webhooks), headers=list(headers), on=on, notify=list(notify)))
     if detach:
         spawned = _guard(lambda: _watch.spawn(wname))
         _out(ctx, {"ok": True, "action": "watch", "name": wname, "detached": True,

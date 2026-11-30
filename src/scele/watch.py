@@ -210,6 +210,107 @@ def _fire_webhooks(cfg: dict, payload: dict) -> None:
     headers = _parse_headers(cfg.get("headers", []))
     for url in cfg.get("webhooks", []):
         _append_event(cfg["name"], deliver(url, headers, payload))
+    _fire_notifiers(cfg, payload)
+
+
+# ---------------------------------------------------------------- notify presets
+
+NOTIFY_KINDS = ("discord", "telegram", "ntfy", "desktop")
+
+
+def parse_notify(spec: str) -> tuple[str, str]:
+    """Validate a ``--notify`` spec and return (kind, value).
+
+    discord:<webhook-url>  telegram:<bot-token>:<chat-id>  ntfy:<topic-or-url>  desktop
+    """
+    kind, _, value = (spec or "").partition(":")
+    kind = kind.strip().lower()
+    if kind not in NOTIFY_KINDS:
+        raise WatchError(f"unknown notify target {kind!r}: use one of {', '.join(NOTIFY_KINDS)}")
+    if kind == "desktop":
+        return kind, ""
+    if not value:
+        raise WatchError(f"notify target {kind!r} needs a value, e.g. {_NOTIFY_HINT[kind]}")
+    if kind == "telegram" and ":" not in value:
+        raise WatchError("telegram needs telegram:<bot-token>:<chat-id>")
+    if kind == "discord" and not value.startswith("https://"):
+        raise WatchError("discord needs the https:// webhook URL")
+    return kind, value
+
+
+_NOTIFY_HINT = {
+    "discord": "discord:https://discord.com/api/webhooks/...",
+    "telegram": "telegram:<bot-token>:<chat-id>",
+    "ntfy": "ntfy:my-scele-topic",
+}
+
+
+def _short_diff(diff: str, max_lines: int = 12) -> str:
+    changed = [ln for ln in diff.splitlines()
+               if ln[:1] in "+-" and not ln.startswith(("+++", "---"))]
+    shown = changed[:max_lines]
+    if len(changed) > max_lines:
+        shown.append(f"… {len(changed) - max_lines} more lines")
+    return "\n".join(shown)
+
+
+def notify_text(event: dict) -> tuple[str, str]:
+    """(title, body) for a watch event."""
+    name = event.get("watch", "watch")
+    kind = event.get("event")
+    if kind == "error":
+        return f"scele watch {name}: failed", event.get("message", "")
+    if kind == "start":
+        return f"scele watch {name}: started", " ".join(event.get("command", []))
+    head = f"+{event.get('added_lines', 0)} / -{event.get('removed_lines', 0)} lines"
+    return f"scele watch {name}: changed", f"{head}\n{_short_diff(event.get('diff', ''))}".strip()
+
+
+def _send_desktop(title: str, body: str) -> dict:
+    if sys.platform == "darwin":
+        esc = lambda t: t.replace("\\", "\\\\").replace('"', '\\"')  # noqa: E731
+        cmd = ["osascript", "-e",
+               f'display notification "{esc(body[:200])}" with title "{esc(title)}"']
+    elif sys.platform.startswith("linux"):
+        cmd = ["notify-send", title, body[:200]]
+    else:
+        return {"event": "notify", "target": "desktop", "error": "unsupported platform"}
+    try:
+        subprocess.run(cmd, check=True, capture_output=True, timeout=10)
+    except (OSError, subprocess.SubprocessError) as e:
+        return {"event": "notify", "target": "desktop", "error": str(e)}
+    return {"event": "notify", "target": "desktop", "status": "sent"}
+
+
+def send_notification(spec: str, title: str, body: str) -> dict:
+    """Deliver one notification; returns a log dict that never contains the secret."""
+    kind, value = parse_notify(spec)
+    if kind == "desktop":
+        return _send_desktop(title, body)
+    text = f"**{title}**\n{body}" if kind == "discord" else f"{title}\n{body}"
+    if kind == "discord":
+        url, payload = value, {"content": text[:1900]}
+    elif kind == "telegram":
+        token, _, chat = value.rpartition(":")
+        url = f"https://api.telegram.org/bot{token}/sendMessage"
+        payload = {"chat_id": chat, "text": text[:4000]}
+    else:
+        if value.startswith("http"):
+            root, _, topic = value.rstrip("/").rpartition("/")
+        else:
+            root, topic = "https://ntfy.sh", value
+        url, payload = root, {"topic": topic, "title": title, "message": body[:3500]}
+    res = deliver(url, {}, payload)
+    return {"event": "notify", "target": kind,
+            **({"status": res["status"]} if "status" in res else {"error": res.get("error")})}
+
+
+def _fire_notifiers(cfg: dict, event: dict) -> None:
+    if not cfg.get("notify"):
+        return
+    title, body = notify_text(event)
+    for spec in cfg["notify"]:
+        _append_event(cfg["name"], send_notification(spec, title, body))
 
 
 def _parse_headers(pairs: list[str]) -> dict:
@@ -224,8 +325,10 @@ def _parse_headers(pairs: list[str]) -> dict:
 # ---------------------------------------------------------------- lifecycle
 
 def create(name: str, command: list[str], *, interval: int, webhooks: list[str],
-           headers: list[str], on: str) -> dict:
+           headers: list[str], on: str, notify: list[str] | None = None) -> dict:
     """Write a new watch config. Raises WatchError if one is already running."""
+    for spec in notify or []:
+        parse_notify(spec)
     d = _dir(name)
     if d.exists() and _status(d) == "running":
         raise WatchError(f"watch {name!r} is already running; stop it first")
@@ -236,6 +339,7 @@ def create(name: str, command: list[str], *, interval: int, webhooks: list[str],
         "interval": max(MIN_INTERVAL, int(interval)),
         "webhooks": list(webhooks),
         "headers": list(headers),
+        "notify": list(notify or []),
         "on": on,
         "created": _now(),
     }
