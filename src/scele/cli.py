@@ -8,7 +8,7 @@ import click
 from . import __version__, api, watch as _watch
 from .auth import terminal_login
 from .config import base_url, clear_auth, token_status
-from .output import emit, fail
+from .output import emit, ensure_utf8, fail
 from .session import NotAuthenticatedError, RequestFailedError, SceleSession
 
 
@@ -61,6 +61,7 @@ class _WatchGroup(click.Group):
 @click.pass_context
 def main(ctx, compact, fmt):
     """Command-line client for SCELE (Moodle) at Fasilkom UI."""
+    ensure_utf8()
     ctx.obj = {"compact": compact, "format": fmt, "session": None}
 
 

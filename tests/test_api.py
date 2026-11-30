@@ -1,3 +1,4 @@
+import json
 """api.py maps Moodle web-service payloads onto the CLI's dataclasses.
 
 A FakeSession returns canned JSON per wsfunction — no network, no token.
@@ -225,3 +226,23 @@ def test_forum_reply_omits_subject_by_default():
     s = FakeSession({"mod_forum_add_discussion_post": {"post": {}}})
     api.forum_reply(s, "553917", "thanks")
     assert "subject" not in s.calls[0][1]
+
+
+def test_json_output_is_ascii_safe(capsys):
+    from scele.output import emit
+
+    emit({"name": "\U0001f4d1 notes"}, fmt="json", compact=True)
+    out = capsys.readouterr().out
+    assert out.isascii()
+    assert json.loads(out) == {"name": "\U0001f4d1 notes"}
+
+
+def test_piped_cp1252_stdout_does_not_crash():
+    import subprocess, sys
+    code = (
+        "from scele.output import emit; "
+        "emit({'n': '\\U0001f4d1'}, fmt='json', compact=True)"
+    )
+    r = subprocess.run([sys.executable, "-c", code], capture_output=True,
+                       env={**__import__('os').environ, "PYTHONIOENCODING": "cp1252"})
+    assert r.returncode == 0, r.stderr
