@@ -9,7 +9,7 @@ import click
 from . import __version__, aliases as _aliases, api, config as _config, watch as _watch
 from .auth import terminal_login
 from .config import base_url, clear_auth, token_status
-from .output import emit, fail
+from .output import emit, ensure_utf8, fail
 from .session import NotAuthenticatedError, RequestFailedError, SceleSession
 
 
@@ -87,6 +87,7 @@ class _WatchGroup(click.Group):
 @click.pass_context
 def main(ctx, compact, fmt, profile_name):
     """Command-line client for SCELE (Moodle) at Fasilkom UI."""
+    ensure_utf8()
     if profile_name:
         if not _config.valid_profile(profile_name):
             raise click.BadParameter("use letters, digits, '.', '_', '-'", param_hint="--profile")
@@ -348,7 +349,7 @@ def course_updates(ctx, course_id, since_days):
 
 @main.command()
 @click.option("--days", default=14, show_default=True, help="Look-ahead window in days.")
-@click.option("--limit", default=25, show_default=True, help="Max events to return.")
+@click.option("--limit", default=25, show_default=True, type=click.IntRange(min=1), help="Max events to return.")
 @click.pass_context
 def deadlines(ctx, days, limit):
     """List upcoming deadlines across all your courses."""
@@ -390,7 +391,7 @@ def calendar(ctx, days_back, days_ahead, ical_path):
 
 
 @main.command()
-@click.option("--limit", default=20, show_default=True, help="Max notifications to return.")
+@click.option("--limit", default=20, show_default=True, type=click.IntRange(min=1), help="Max notifications to return.")
 @click.pass_context
 def notifications(ctx, limit):
     """Show your recent SCELE notifications."""
@@ -409,7 +410,7 @@ def forums(ctx, course_id):
 
 @main.command()
 @click.argument("forum_id")
-@click.option("--limit", default=50, show_default=True, help="Max discussions to return.")
+@click.option("--limit", default=50, show_default=True, type=click.IntRange(min=1), help="Max discussions to return.")
 @click.pass_context
 def forum(ctx, forum_id, limit):
     """List discussions in a forum."""
@@ -742,7 +743,7 @@ def watch_rename(ctx, name, new_name):
 
 @watch.command("logs")
 @click.argument("name")
-@click.option("--limit", default=50, show_default=True, help="Number of events to show.")
+@click.option("--limit", default=50, show_default=True, type=click.IntRange(min=1), help="Number of events to show.")
 @click.pass_context
 def watch_logs(ctx, name, limit):
     """Show a watch's recorded events."""
