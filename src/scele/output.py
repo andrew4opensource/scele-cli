@@ -339,6 +339,11 @@ def emit(obj, fmt: str = "auto", compact: bool = False) -> None:
 
 def fail(message: str, code: str = "error") -> None:
     """Print a JSON error document to stderr and exit non-zero."""
+    from .config import load_token
+    from .session import redact
+
+    stored = load_token()
+    message = redact(message, stored["token"] if stored else None)
     _json.dump({"ok": False, "error": code, "message": message}, sys.stderr, ensure_ascii=False)
     sys.stderr.write("\n")
     raise SystemExit(1)
