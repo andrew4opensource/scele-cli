@@ -118,7 +118,7 @@ scele submit 55010 --text "wip" --draft --yes
 
 scele resources 4234              # downloadable files (with fileurl)
 scele download "<pluginfile-url>" -o ./dl
-scele download 222038 -o ./dl     # by resource cmid
+scele download 222038 -o ./dl     # by resource cmid; refuses to replace an existing file, add --force to overwrite
 
 scele announcements
 scele subscribe 17474 [--off]
