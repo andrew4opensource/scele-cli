@@ -261,11 +261,24 @@ def today(ctx, days, limit):
 @main.command()
 @click.option("--days-back", default=7, show_default=True)
 @click.option("--days-ahead", default=30, show_default=True)
+@click.option("--ical", "ical_path", metavar="PATH",
+              help="Write an .ics file instead of listing events ('-' prints it to stdout).")
 @click.pass_context
-def calendar(ctx, days_back, days_ahead):
+def calendar(ctx, days_back, days_ahead, ical_path):
     """List calendar events (classes, custom events, deadlines)."""
     s = _session(ctx)
-    _out(ctx, _guard(lambda: api.calendar(s, days_back, days_ahead)))
+    events = _guard(lambda: api.calendar(s, days_back, days_ahead))
+    if not ical_path:
+        _out(ctx, events)
+        return
+    from .ical import build
+    text = build(events)
+    if ical_path == "-":
+        sys.stdout.write(text)
+        return
+    Path(ical_path).write_text(text, encoding="utf-8", newline="")
+    _out(ctx, {"ok": True, "action": "calendar-ical", "path": str(Path(ical_path)),
+               "events": text.count("BEGIN:VEVENT")})
 
 
 @main.command()

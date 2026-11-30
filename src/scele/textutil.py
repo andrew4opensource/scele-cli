@@ -5,6 +5,7 @@ seconds for every timestamp. These turn both into the human strings the CLI has
 always emitted.
 """
 
+import calendar
 import html as _html
 import re
 import time
@@ -38,6 +39,17 @@ def wib(epoch: int | float | None) -> str:
     if not epoch:
         return ""
     return time.strftime("%Y-%m-%d %H:%M", time.gmtime(int(epoch) + _WIB)) + " WIB"
+
+
+def parse_wib(text: str | None) -> int | None:
+    """Inverse of :func:`wib`: 'YYYY-MM-DD HH:MM WIB' -> epoch seconds, None if unparseable."""
+    if not text:
+        return None
+    try:
+        parsed = time.strptime(text.replace("WIB", "").strip(), "%Y-%m-%d %H:%M")
+    except ValueError:
+        return None
+    return calendar.timegm(parsed) - _WIB
 
 
 def duration(seconds: int | float | None) -> str:

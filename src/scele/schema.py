@@ -20,7 +20,8 @@ RETURNS: dict[str, str] = {
     "course-updates": "{course_id, since_days, updated: {cmid, module, changed}[]}",
     "deadlines": "Deadline[]",
     "today": "Digest",
-    "calendar": "CalendarEvent[]",
+    "calendar": "CalendarEvent[]; with --ical PATH: ActionResult & {path, events}; "
+                "with --ical - the raw .ics text is written to stdout (not JSON)",
     "notifications": "Notification[]",
     "categories": "Category[]",
     "category": "Course[]",
