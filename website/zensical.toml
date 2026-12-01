@@ -72,6 +72,7 @@ nav = [
       { "mcp" = "commands/tools/mcp.md" },
       { "skill" = "commands/tools/skill.md" },
       { "tui" = "commands/tools/tui.md" },
+      { "ui" = "commands/tools/ui.md" },
       { "update" = "commands/tools/update.md" },
       { "watch" = "commands/tools/watch.md" },
     ] },

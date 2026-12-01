@@ -12,6 +12,7 @@ import requests
 
 from . import __version__
 from .session import RequestFailedError
+from .ui import daemon as ui_daemon
 
 REPO = "Andrew4Coding/scele-cli"
 GIT_URL = f"git+https://github.com/{REPO}.git"
@@ -149,6 +150,11 @@ def update(version: str | None = None, check: bool = False, force: bool = False)
     if tag == current and not force:
         _refresh_into(result, tag)
         return result
+
+    if method != "source":
+        stopped = ui_daemon.stop_all()
+        if stopped:
+            result["ui_stopped"] = stopped
 
     if method == "binary":
         if sys.platform == "win32":

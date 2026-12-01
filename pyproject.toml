@@ -29,6 +29,7 @@ Issues = "https://github.com/Andrew4Coding/scele-cli/issues"
 [project.optional-dependencies]
 dev = ["pytest>=8.0"]
 build = ["pyinstaller>=6.0"]
+e2e = ["playwright>=1.40"]
 yaml = ["pyyaml>=6.0"]
 tui = ["textual>=1.0"]
 
@@ -38,5 +39,15 @@ scele = "scele.cli:main"
 [tool.hatch.version]
 path = "src/scele/__init__.py"
 
+[tool.hatch.build]
+artifacts = ["src/scele/ui/static/**"]
+
 [tool.hatch.build.targets.wheel]
 packages = ["src/scele"]
+
+[tool.hatch.build.targets.sdist]
+exclude = ["/web", "/website"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["tests"]

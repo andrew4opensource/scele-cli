@@ -48,8 +48,11 @@ RETURNS: dict[str, str] = {
             "files: {course, section, file, size, status, path}[]}",
     "skill": "ActionResult & {path: string, scope: string}",
     "update": "ActionResult & {method: string, current: string, target: string, updated: bool, "
-              "update_available?: bool, pending?: bool, skill_updated?: string[], skill_error?: string}",
+              "update_available?: bool, pending?: bool, ui_stopped?: string[], skill_updated?: string[], skill_error?: string}",
     "tui": "launches the interactive terminal UI (no stdout document)",
+    "ui": "ActionResult & {profile: string, pid: integer, port: integer, url: string, reused: bool}; "
+          "subcommands: status -> ActionResult & {profile, running: bool, pid?, port?, version?, url?}; "
+          "stop [--all] -> ActionResult & {stopped: string[]}. Beta.",
     "watch": "subcommands: start -> ActionResult & {name, detached, pid?}; "
              "ls -> {name, command, interval, status, last_change, tick_count}[] "
              "(running only; stopped watches are pruned); run -> WatchEvent; "
@@ -104,6 +107,7 @@ EXAMPLES: dict[str, str] = {
     "skill": "scele skill [--project] [--uninstall]",
     "update": "scele update [VERSION] [--check]",
     "tui": "scele tui",
+    "ui": "scele ui   # later: scele ui status, scele ui stop",
     "grade-summary": "scele grade-summary pbp --target 80",
     "quizzes": "scele quizzes 4234",
     "search": "scele search rekursi --course pbp --forums",
@@ -140,7 +144,8 @@ def _models() -> dict[str, dict]:
     for name in dir(models):
         obj = getattr(models, name)
         if dataclasses.is_dataclass(obj) and isinstance(obj, type):
-            out[name] = {f.name: _type_name(f.type) for f in dataclasses.fields(obj)}
+            out[name] = {f.name: _type_name(f.type) for f in dataclasses.fields(obj)
+                         if not f.name.endswith("_html")}
     if "AssignmentStatus" in out:
         out["AssignmentStatus"]["files"] = "{name: string, url: string}[]"
     for key in ("AssignmentInfo",):

@@ -145,6 +145,7 @@ def course_detail(s: SceleSession, course_id: str) -> CourseDetail:
         fullname=clean_html(c.get("fullname")),
         category=clean_html(c.get("categoryname")) or str(c.get("categoryid") or ""),
         summary=clean_html(c.get("summary"), 1200),
+        summary_html=c.get("summary") or "",
         start=wib(c.get("startdate")),
         end=wib(c.get("enddate")),
         teachers=teachers[:20],
@@ -200,6 +201,7 @@ def course(s: SceleSession, course_id: str) -> list[Section]:
             name=clean_html(sec.get("name")),
             summary=clean_html(sec.get("summary"), 600),
             activities=acts,
+            summary_html=sec.get("summary") or "",
         ))
     return out
 
@@ -275,6 +277,7 @@ def _assignment_info(s: SceleSession, a: dict) -> AssignmentInfo:
         allow_late=bool(cutoff and due and cutoff > due),
         grade=str(a.get("grade")) if a.get("grade") is not None else "",
         instructions=clean_html(a.get("intro"), 4000),
+        instructions_html=a.get("intro") or "",
         team_submission=bool(a.get("teamsubmission")),
         max_attempts=a.get("maxattempts"),
         attachments=[
@@ -285,14 +288,17 @@ def _assignment_info(s: SceleSession, a: dict) -> AssignmentInfo:
     )
 
 
-def assignment_detail(s: SceleSession, ref: str) -> AssignmentInfo:
-    """Full detail for one assignment, found by instance id OR cmid."""
+def assignment_detail(s: SceleSession, ref: str, by_cmid: bool = False) -> AssignmentInfo:
+    """Full detail for one assignment, found by instance id OR cmid.
+
+    The two id spaces overlap, so callers that know they hold a cmid pass `by_cmid`.
+    """
     want = int(ref)
     ids = [int(c.id) for c in my_courses(s)]
     data = s.ws("mod_assign_get_assignments", courseids=ids) or {}
     for cc in data.get("courses") or []:
         for a in cc.get("assignments") or []:
-            if a.get("id") == want or a.get("cmid") == want:
+            if a.get("cmid") == want or (not by_cmid and a.get("id") == want):
                 return _assignment_info(s, a)
     raise RequestFailedError(f"assignment {ref} not found in your courses")
 
@@ -332,6 +338,8 @@ def thread(s: SceleSession, discussion_id: str) -> list[Post]:
             body=clean_html((p.get("message") if isinstance(p.get("message"), str)
                              else (p.get("message") or {}).get("text")) or ""),
             parent=str(parent) if parent else "",
+            body_html=(p.get("message") if isinstance(p.get("message"), str)
+                       else (p.get("message") or {}).get("text")) or "",
         ))
     by_id = {p.id: p for p in out}
     memo: dict[str, int] = {}
@@ -364,7 +372,7 @@ def assignment(s: SceleSession, cmid: str) -> AssignmentStatus:
                   userid=s.userid()) or {}
     last = status.get("lastattempt") or {}
     sub = last.get("teamsubmission") or last.get("submission") or {}
-    files, onlinetext = [], ""
+    files, onlinetext, onlinetext_html = [], "", ""
     for plug in sub.get("plugins") or []:
         for area in plug.get("fileareas") or []:
             for f in area.get("files") or []:
@@ -373,6 +381,7 @@ def assignment(s: SceleSession, cmid: str) -> AssignmentStatus:
         for ef in plug.get("editorfields") or []:
             if ef.get("name") == "onlinetext":
                 onlinetext = clean_html(ef.get("text"), 2000)
+                onlinetext_html = ef.get("text") or ""
     raw = sub.get("status")
     state = {
         "submitted": "SUBMITTED", "submitted_for_grading": "SUBMITTED",
@@ -390,7 +399,8 @@ def assignment(s: SceleSession, cmid: str) -> AssignmentStatus:
     if onlinetext:
         fields["Online text"] = onlinetext
     return AssignmentStatus(cmid=str(cmid), name=clean_html(cm.get("name")),
-                            fields={k: v for k, v in fields.items() if v}, files=files)
+                            fields={k: v for k, v in fields.items() if v}, files=files,
+                            onlinetext_html=onlinetext_html)
 
 
 def announcements(s: SceleSession) -> list[Announcement]:
@@ -406,6 +416,7 @@ def announcements(s: SceleSession) -> list[Announcement]:
             author=d.get("userfullname") or "",
             date=wib(d.get("created")),
             body=clean_html(d.get("message"), 4000),
+            body_html=d.get("message") or "",
             permalink=_discussion_url(s, did),
         ))
     return out
@@ -430,6 +441,7 @@ def grades(s: SceleSession, course_id: str) -> list[Grade]:
                 range=clean_html(item.get("rangeformatted")) or rng,
                 percentage=clean_html(item.get("percentageformatted")),
                 feedback=clean_html(item.get("feedback"), 500),
+                feedback_html=item.get("feedback") or "",
                 graded=wib(item.get("gradedategraded")),
                 weight=clean_html(item.get("weightformatted")),
                 category_id=str(item.get("categoryid") or ""),
@@ -569,6 +581,7 @@ def calendar(s: SceleSession, days_back: int = 7, days_ahead: int = 30) -> list[
                         course_id=str((e.get("course") or {}).get("id")
                                       or e.get("courseid") or ""),
                         description=clean_html(e.get("description"), 400),
+                        description_html=e.get("description") or "",
                     ))
     out.sort(key=lambda e: e.when)
     return out
@@ -588,6 +601,7 @@ def notifications(s: SceleSession, limit: int = 20) -> list[Notification]:
             text=clean_html(n.get("fullmessagehtml") or n.get("smallmessage")
                             or n.get("text"), 400),
             read=bool(n.get("read")),
+            text_html=n.get("fullmessagehtml") or "",
         ))
     return out
 
@@ -796,9 +810,10 @@ def forum_reply(s: SceleSession, post_id: str, message: str, subject: str = "") 
     return _discussion_url(s, did) if did else ""
 
 
-def submit_text(s: SceleSession, ref: str, text: str, final: bool = True) -> dict:
+def submit_text(s: SceleSession, ref: str, text: str, final: bool = True,
+                by_cmid: bool = False) -> dict:
     """Save online text to an assignment; optionally submit for grading."""
-    info = assignment_detail(s, ref)
+    info = assignment_detail(s, ref, by_cmid)
     assignid = int(info.id)
     save = s.ws("mod_assign_save_submission", assignmentid=assignid,
                 plugindata={"onlinetext_editor": {"text": text, "format": 1, "itemid": 0}})
@@ -810,12 +825,13 @@ def submit_text(s: SceleSession, ref: str, text: str, final: bool = True) -> dic
     return result
 
 
-def submit_file(s: SceleSession, ref: str, file_path: str, final: bool = True) -> dict:
+def submit_file(s: SceleSession, ref: str, file_path: str, final: bool = True,
+                by_cmid: bool = False) -> dict:
     """Upload a local file to an assignment; optionally submit for grading."""
     path = os.path.abspath(file_path)
     if not os.path.isfile(path):
         raise RequestFailedError(f"not a file: {file_path}")
-    info = assignment_detail(s, ref)
+    info = assignment_detail(s, ref, by_cmid)
     assignid = int(info.id)
     draft = s.ws("core_files_get_unused_draft_itemid") or {}
     itemid = draft.get("itemid") if isinstance(draft, dict) else draft
@@ -841,8 +857,8 @@ def submit_file(s: SceleSession, ref: str, file_path: str, final: bool = True) -
 
 
 def submit_preview(s: SceleSession, ref: str, text: str | None = None,
-                   file_path: str | None = None) -> dict:
-    info = assignment_detail(s, ref)
+                   file_path: str | None = None, by_cmid: bool = False) -> dict:
+    info = assignment_detail(s, ref, by_cmid)
     status = assignment(s, info.cmid)
     now = time.time()
     due, cutoff = parse_wib(info.due), parse_wib(info.cutoff)
@@ -889,12 +905,8 @@ def download(
     The file name is chosen by whoever uploaded the file, so an existing file is
     never replaced unless `overwrite` is set.
     """
-    target = str(url_or_cmid)
-    if target.isdigit():
-        url = _cmid_fileurl(s, target)
-    else:
-        url = s.pluginfile_url(target)
-    resp = _get_same_origin(s, url)
+    url = file_url(s, str(url_or_cmid))
+    resp = open_file(s, url)
     disp = resp.headers.get("content-disposition", "")
     fname = ""
     if "filename=" in disp:
@@ -941,8 +953,15 @@ def download(
     return dest
 
 
-def _get_same_origin(s: SceleSession, url: str, max_hops: int = 5):
-    """GET a token-bearing URL, following redirects only within the SCELE origin."""
+def file_url(s: SceleSession, url_or_cmid: str) -> str:
+    """Token-bearing download URL for a resource cmid or a SCELE file URL."""
+    if url_or_cmid.isdigit():
+        return _cmid_fileurl(s, url_or_cmid)
+    return s.pluginfile_url(url_or_cmid)
+
+
+def open_file(s: SceleSession, url: str, max_hops: int = 5):
+    """Streaming GET of a token-bearing URL, following redirects only within SCELE."""
     params: dict | None = {"forcedownload": "1"}
     for _ in range(max_hops + 1):
         resp = s.http.get(url, params=params, stream=True, timeout=120,

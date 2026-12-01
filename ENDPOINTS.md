@@ -48,6 +48,7 @@ The token is minted once: `POST /login/token.php` with `username`, `password`,
 | `reply` | `mod_forum_add_discussion_post` |
 | `sync` | `core_enrol_get_users_courses` + `core_course_get_contents` per course, then the `download` path for each new/changed file |
 | `profiles`, `alias`, `doctor`, `completion`, `mcp` | local only (`doctor` also calls `core_webservice_get_site_info`; `mcp` dispatches to the other commands) |
+| `ui` | `/api/*` on the local server calls the functions behind the commands above; login uses `POST /login/token.php`; `/api/file` streams `pluginfile.php` |
 | `download` | file URLs from the calls above → `GET /webservice/pluginfile.php/<path>?token=…&forcedownload=1` |
 
 ## ID conventions

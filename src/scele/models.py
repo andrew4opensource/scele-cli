@@ -3,8 +3,23 @@
 from dataclasses import asdict, dataclass, field
 
 
+def _public(value):
+    if isinstance(value, dict):
+        return {k: _public(v) for k, v in value.items() if not str(k).endswith("_html")}
+    if isinstance(value, list):
+        return [_public(v) for v in value]
+    return value
+
+
+class Model:
+    def to_dict(self, html: bool = False) -> dict:
+        """`*_html` fields carry raw Moodle HTML for the web UI and stay out of CLI output."""
+        data = asdict(self)
+        return data if html else _public(data)
+
+
 @dataclass
-class Course:
+class Course(Model):
     id: str
     name: str
     url: str
@@ -12,46 +27,34 @@ class Course:
     shortname: str = ""
     progress: float | None = None
 
-    def to_dict(self) -> dict:
-        return asdict(self)
-
 
 @dataclass
-class Category:
+class Category(Model):
     id: str
     name: str
     url: str
     course_count: int | None = None
 
-    def to_dict(self) -> dict:
-        return asdict(self)
-
 
 @dataclass
-class Activity:
+class Activity(Model):
     cmid: str
     type: str
     name: str
     url: str
     section: str = ""
 
-    def to_dict(self) -> dict:
-        return asdict(self)
-
 
 @dataclass
-class Section:
+class Section(Model):
     name: str
     summary: str
     activities: list[Activity] = field(default_factory=list)
-
-    def to_dict(self) -> dict:
-        return {"name": self.name, "summary": self.summary,
-                "activities": [a.to_dict() for a in self.activities]}
+    summary_html: str = field(default="", compare=False)
 
 
 @dataclass
-class Resource:
+class Resource(Model):
     cmid: str
     name: str
     type: str
@@ -62,12 +65,9 @@ class Resource:
     modified: int | None = None
     filepath: str = ""
 
-    def to_dict(self) -> dict:
-        return asdict(self)
-
 
 @dataclass
-class Discussion:
+class Discussion(Model):
     id: str
     name: str
     url: str
@@ -77,12 +77,9 @@ class Discussion:
     created: str = ""
     unread: int | None = None
 
-    def to_dict(self) -> dict:
-        return asdict(self)
-
 
 @dataclass
-class Post:
+class Post(Model):
     id: str
     author: str
     created: str
@@ -90,24 +87,20 @@ class Post:
     body: str
     parent: str = ""
     depth: int = 0
-
-    def to_dict(self) -> dict:
-        return asdict(self)
+    body_html: str = field(default="", compare=False)
 
 
 @dataclass
-class AssignmentStatus:
+class AssignmentStatus(Model):
     cmid: str
     name: str
     fields: dict[str, str] = field(default_factory=dict)
     files: list[dict] = field(default_factory=list)
-
-    def to_dict(self) -> dict:
-        return asdict(self)
+    onlinetext_html: str = field(default="", compare=False)
 
 
 @dataclass
-class AssignmentInfo:
+class AssignmentInfo(Model):
     id: str
     cmid: str
     course_id: str
@@ -121,25 +114,21 @@ class AssignmentInfo:
     team_submission: bool = False
     max_attempts: int | None = None
     attachments: list[dict] = field(default_factory=list)
-
-    def to_dict(self) -> dict:
-        return asdict(self)
+    instructions_html: str = field(default="", compare=False)
 
 
 @dataclass
-class Announcement:
+class Announcement(Model):
     subject: str
     author: str
     date: str
     body: str
     permalink: str = ""
-
-    def to_dict(self) -> dict:
-        return asdict(self)
+    body_html: str = field(default="", compare=False)
 
 
 @dataclass
-class CourseDetail:
+class CourseDetail(Model):
     id: str
     shortname: str
     fullname: str
@@ -148,25 +137,20 @@ class CourseDetail:
     start: str = ""
     end: str = ""
     teachers: list[dict] = field(default_factory=list)
-
-    def to_dict(self) -> dict:
-        return asdict(self)
+    summary_html: str = field(default="", compare=False)
 
 
 @dataclass
-class Person:
+class Person(Model):
     id: str
     name: str
     roles: list[str] = field(default_factory=list)
     email: str = ""
     groups: list[str] = field(default_factory=list)
 
-    def to_dict(self) -> dict:
-        return asdict(self)
-
 
 @dataclass
-class Grade:
+class Grade(Model):
     item: str
     type: str = ""
     grade: str = ""
@@ -177,13 +161,11 @@ class Grade:
     weight: str = ""
     category_id: str = ""
     instance: str = ""
-
-    def to_dict(self) -> dict:
-        return asdict(self)
+    feedback_html: str = field(default="", compare=False)
 
 
 @dataclass
-class GradeSummary:
+class GradeSummary(Model):
     course_id: str
     items_graded: int = 0
     items_total: int = 0
@@ -196,12 +178,9 @@ class GradeSummary:
     achievable: bool | None = None
     note: str = ""
 
-    def to_dict(self) -> dict:
-        return asdict(self)
-
 
 @dataclass
-class QuizInfo:
+class QuizInfo(Model):
     id: str
     cmid: str
     course_id: str
@@ -215,12 +194,9 @@ class QuizInfo:
     attempts_used: int | None = None
     best_grade: str = ""
 
-    def to_dict(self) -> dict:
-        return asdict(self)
-
 
 @dataclass
-class SearchHit:
+class SearchHit(Model):
     kind: str
     course: str
     name: str
@@ -228,24 +204,18 @@ class SearchHit:
     id: str = ""
     url: str = ""
 
-    def to_dict(self) -> dict:
-        return asdict(self)
-
 
 @dataclass
-class Change:
+class Change(Model):
     kind: str
     course: str
     name: str
     detail: str = ""
     url: str = ""
 
-    def to_dict(self) -> dict:
-        return asdict(self)
-
 
 @dataclass
-class Deadline:
+class Deadline(Model):
     name: str
     course: str = ""
     course_id: str = ""
@@ -254,44 +224,32 @@ class Deadline:
     type: str = ""
     url: str = ""
 
-    def to_dict(self) -> dict:
-        return asdict(self)
-
 
 @dataclass
-class CalendarEvent:
+class CalendarEvent(Model):
     id: str
     name: str
     when: str = ""
     type: str = ""
     course_id: str = ""
     description: str = ""
-
-    def to_dict(self) -> dict:
-        return asdict(self)
+    description_html: str = field(default="", compare=False)
 
 
 @dataclass
-class Notification:
+class Notification(Model):
     id: str
     subject: str
     sender: str = ""
     time: str = ""
     text: str = ""
     read: bool = False
-
-    def to_dict(self) -> dict:
-        return asdict(self)
+    text_html: str = field(default="", compare=False)
 
 
 @dataclass
-class Digest:
+class Digest(Model):
     window_days: int
     deadlines: list[Deadline] = field(default_factory=list)
     pending: list[dict] = field(default_factory=list)
     unread_notifications: list[Notification] = field(default_factory=list)
-
-    def to_dict(self) -> dict:
-        return asdict(self)
-
-

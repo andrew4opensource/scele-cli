@@ -19,7 +19,7 @@ zensical.toml                 site + theme config: navbar, nav tree, SCELE-gold 
 docs/
   index.md                    landing page: hero, features, install tabs, footer
   commands/
-    index.md                  all 44 commands in one table
+    index.md                  all 45 commands in one table
     account/ courses/ planning/ catalog/
     forums/ assignments/ files/ announcements/ tools/
                               one page per command

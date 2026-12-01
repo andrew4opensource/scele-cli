@@ -4,7 +4,7 @@ icon: lucide/terminal
 
 # Commands
 
-All 44 commands, grouped by what they touch. Every page lists the arguments, the options, an example, the output, and the exact shape of the JSON that comes back.
+All 45 commands, grouped by what they touch. Every page lists the arguments, the options, an example, the output, and the exact shape of the JSON that comes back.
 
 !!! tip "Read the manifest instead of this page"
 
@@ -97,6 +97,7 @@ All 44 commands, grouped by what they touch. Every page lists the arguments, the
 | [`mcp`](tools/mcp.md) | Run an MCP server on stdio so AI clients can call scele commands as tools. |  |
 | [`skill`](tools/skill.md) | Install or manage the scele agent skill for Claude Code and AI agents. |  |
 | [`tui`](tools/tui.md) | Launch the interactive TUI. |  |
+| [`ui`](tools/ui.md) | Open SCELE in your browser (beta). |  |
 | [`update`](tools/update.md) | Update scele to the latest release, or to VERSION. |  |
 | [`watch`](tools/watch.md) | Re-run a command on an interval and report exact line-level output changes. |  |
 

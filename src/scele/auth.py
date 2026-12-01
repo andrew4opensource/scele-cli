@@ -31,15 +31,15 @@ def _prompt(label: str, secret: bool = False) -> str:
     return (getpass(label) if secret else input(label)).strip()
 
 
-def terminal_login(username: str | None = None, password: str | None = None) -> int:
-    """Mint and store a web-service token from a username/password."""
+class LoginError(RuntimeError):
+    def __init__(self, message: str, code: str = "login_failed"):
+        super().__init__(message)
+        self.code = code
+
+
+def mint_token(username: str, password: str) -> dict:
+    """Exchange credentials for a verified token, save it, and return the site info."""
     base = base_url()
-
-    username = username or os.environ.get("SCELE_USERNAME") or _prompt("SCELE username: ")
-    password = password or os.environ.get("SCELE_PASSWORD") or _prompt("SCELE password: ", secret=True)
-    if not username or not password:
-        fail("username and password are required", code="login_failed")
-
     try:
         resp = post_same_origin(
             requests.Session(), base, f"{base}/login/token.php",
@@ -48,22 +48,38 @@ def terminal_login(username: str | None = None, password: str | None = None) -> 
         )
         resp.raise_for_status()
         body = resp.json()
+    except ValueError as e:
+        if isinstance(e, requests.RequestException):
+            raise LoginError(f"could not reach {base}: {e}", "request_failed") from e
+        raise LoginError("unexpected response from /login/token.php") from e
     except (requests.RequestException, RequestFailedError) as e:
-        fail(f"could not reach {base}: {e}", code="request_failed")
-    except ValueError:
-        fail("unexpected response from /login/token.php", code="login_failed")
+        raise LoginError(f"could not reach {base}: {e}", "request_failed") from e
 
     if not body.get("token"):
         reason = body.get("error") or body.get("errorcode") or "check your username and password"
-        fail(f"login failed: {reason}", code="login_failed")
+        raise LoginError(f"login failed: {reason}")
 
     session = SceleSession(token=body["token"])
     try:
         info = session.site_info(refresh=True)
     except Exception as e:  # noqa: BLE001 - any verification failure aborts the save
-        fail(f"login failed: token not usable ({e})", code="login_failed")
+        raise LoginError(f"login failed: token not usable ({e})") from e
 
     save_token(body["token"], username=info.get("username") or username,
                private_token=body.get("privatetoken", ""))
+    return info
+
+
+def terminal_login(username: str | None = None, password: str | None = None) -> int:
+    """Mint and store a web-service token from a username/password."""
+    username = username or os.environ.get("SCELE_USERNAME") or _prompt("SCELE username: ")
+    password = password or os.environ.get("SCELE_PASSWORD") or _prompt("SCELE password: ", secret=True)
+    if not username or not password:
+        fail("username and password are required", code="login_failed")
+
+    try:
+        info = mint_token(username, password)
+    except LoginError as e:
+        fail(str(e), code=e.code)
     _say(f"Logged in as {info.get('fullname') or username}. Saved token.")
     return 0

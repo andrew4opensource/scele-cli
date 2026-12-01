@@ -7,8 +7,12 @@
   "bin": {
     "scele": "bin/scele.mjs"
   },
+  "scripts": {
+    "prepack": "node scripts/check-ui-assets.mjs"
+  },
   "files": [
     "bin/",
+    "scripts/check-ui-assets.mjs",
     "skills/",
     "src/",
     "pyproject.toml",
