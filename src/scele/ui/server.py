@@ -8,6 +8,7 @@ import mimetypes
 import os
 import re
 import secrets
+import socketserver
 import sys
 import tempfile
 import threading
@@ -62,6 +63,12 @@ class UIServer(ThreadingHTTPServer):
         self._lock = threading.Lock()
         self._inflight = 0
         self._last_activity = time.monotonic()
+
+    def server_bind(self):
+        # HTTPServer's version calls socket.getfqdn, whose reverse DNS lookup can stall for
+        # longer than the daemon's start timeout on some macOS machines.
+        socketserver.TCPServer.server_bind(self)
+        self.server_name, self.server_port = self.server_address[:2]
 
     @property
     def launch_url(self) -> str:

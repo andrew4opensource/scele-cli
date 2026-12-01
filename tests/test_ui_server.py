@@ -1,5 +1,6 @@
 import http.client
 import json
+import socket
 import threading
 import time
 
@@ -353,3 +354,8 @@ def test_never_idle_with_a_request_in_flight(tmp_path):
     server.leave()
     assert server.is_idle()
     server.server_close()
+
+
+def test_binding_never_waits_on_dns(monkeypatch, tmp_path):
+    monkeypatch.setattr(socket, "getfqdn", lambda *a: pytest.fail("reverse DNS lookup"))
+    UIServer(make_site(tmp_path)).server_close()
