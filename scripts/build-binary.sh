@@ -24,6 +24,9 @@ fi
     exit 1
 }
 
+[ -f src/scele/ui/static/index.html ] || \
+    echo "note: web UI not built (make ui); this binary will download it on first \`scele ui\`" >&2
+
 "$PYBIN" -m PyInstaller packaging/scele.spec \
     --clean --noconfirm \
     --distpath dist --workpath build/pyinstaller
