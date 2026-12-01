@@ -11,6 +11,7 @@ from .auth import terminal_login
 from .config import base_url, clear_auth, token_status
 from .output import emit, ensure_utf8, fail
 from .session import NotAuthenticatedError, RequestFailedError, SceleSession
+from .ui.command import ui
 
 
 def _session(ctx) -> SceleSession:
@@ -628,6 +629,9 @@ def tui():
         )
     app = SceleApp()
     app.run()
+
+
+main.add_command(ui)
 
 
 @main.group("alias", context_settings={"help_option_names": ["-h", "--help"]})

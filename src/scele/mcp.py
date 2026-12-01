@@ -9,7 +9,7 @@ from . import __version__
 
 PROTOCOL_VERSION = "2024-11-05"
 
-NEVER = {"login", "logout", "update", "skill", "tui", "watch", "alias", "mcp", "completion"}
+NEVER = {"login", "logout", "update", "skill", "tui", "ui", "watch", "alias", "mcp", "completion"}
 WRITES = {"enrol", "subscribe", "post", "reply", "submit", "sync", "download"}
 
 
