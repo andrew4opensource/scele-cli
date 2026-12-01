@@ -29,6 +29,12 @@ with **force** checked.
 > `~/.local/lib/scele-app` (or `%LOCALAPPDATA%\Programs\scele`) and link
 > `scele` onto `PATH`.
 
+## The web UI
+
+`release.yml` builds `web/` once, bundles it into every binary, the wheel and the sdist, and
+publishes `scele-ui-<version>.tar.gz` (listed in `checksums.txt`) for installs that fetch it
+on first run. Publishing to npm is manual: run `make ui` first, or `prepack` refuses.
+
 ## Version source
 
 `src/scele/__init__.py` `__version__` is the single source. `pyproject.toml` reads it via

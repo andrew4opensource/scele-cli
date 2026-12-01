@@ -74,6 +74,20 @@ website/        the documentation site (Zensical); see website/README.md
 
 `ENDPOINTS.md` maps every command to the web-service function(s) behind it.
 
+## The web UI
+
+Needs Node.js 22 or newer to build.
+
+```bash
+make ui
+```
+
+```bash
+.venv/bin/pip install -e ".[dev,e2e]" && .venv/bin/pytest -q tests/e2e
+```
+
+See `web/README.md` for the development loop against the fake SCELE.
+
 ## The output contract
 
 This is the part most likely to break something downstream, so treat it as an API.

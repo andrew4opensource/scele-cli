@@ -54,6 +54,15 @@ for the old scraping implementation and is no longer a dependency of anything he
   - `mcp.py` — `scele mcp`: dependency-free stdio MCP server. Tools are generated from the
     click group (so new commands appear automatically); `NEVER`/`WRITES` sets decide what is
     hidden. Calls run in-process via `group.main(...)`; positionals follow `--`.
+  - `ui/` — `scele ui` (beta), a local web interface. `command.py` is the click group
+    (`ui`, `ui status`, `ui stop`); `daemon.py` keeps one background server per profile with its
+    state in `<config>/ui/<profile>.json` and spawns a frozen-aware command; `server.py` is a
+    stdlib HTTP server with the security checks (127.0.0.1, launch secret → cookie, Host/Origin,
+    CSP hashes, idle stop); `routes.py` is the `/api` table over `api.py`; `assets.py` finds or
+    downloads (checksum-verified) the built frontend. Models carry `*_html` fields that only
+    `to_dict(html=True)` emits. The frontend lives in `web/` (Next.js static export, shadcn/ui,
+    React Bits, GSAP), built by `make ui` into the git-ignored `ui/static/`. Spec:
+    `docs/specs/scele-ui.md`.
   - `update.py` — `scele update [VERSION] [--check] [--force]`: resolves a GitHub release tag
     and reinstalls via the detected method (`binary` re-runs `install-bin.sh`/`.ps1` — detached
     on Windows since the running exe can't be replaced; `pipx`; `pip`; `npm`). A source checkout
@@ -110,6 +119,10 @@ make binary         # scripts/build-binary.sh -> dist/scele
 ./install.sh -e     # pipx editable install (puts `scele` on PATH)
 ```
 
+- UI development: `python tests/fake_moodle.py` is a fake SCELE (`student` / `password`);
+  point `SCELE_BASE_URL` and a throwaway `SCELE_CONFIG_DIR` at it. Never test writes against
+  the real SCELE. Browser flows are in `tests/e2e/` (need `make ui` and the `e2e` extra;
+  `SCELE_E2E_CHANNEL=chrome` uses an installed Chrome).
 - Runtime deps are just `requests` + `click`. `beautifulsoup4`/`lxml` are gone.
 - Each `api.py` function is one-or-more `s.ws("<wsfunction>", ...)` calls plus a map to a dataclass.
   When adding one, list the web-service function(s) in `ENDPOINTS.md`.
