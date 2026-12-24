@@ -11,6 +11,7 @@ import os
 import re
 import shutil
 import sys
+import textwrap
 
 import click
 
@@ -248,7 +249,13 @@ def _sections(sections: list[Section]) -> None:
         if sec.summary:
             _echo(click.style(sec.summary, dim=True))
         if sec.activities:
-            _table([_plain(a) for a in sec.activities], indent=2)
+            _table([{k: v for k, v in _plain(a).items() if k != "description"}
+                    for a in sec.activities], indent=2)
+            for a in sec.activities:
+                if a.description:
+                    _echo()
+                    _echo("  " + click.style(f"{a.cmid} description", bold=True))
+                    _echo(textwrap.indent(a.description, "  "))
         else:
             _echo("  " + click.style("(no activities)", dim=True))
         _echo()
@@ -377,7 +384,10 @@ def _md(obj) -> str:
     if isinstance(obj, list) and obj and all(isinstance(x, Section) for x in obj):
         parts = []
         for sec in obj:
-            acts = "\n".join(f"- [{a.type}] {a.name} (`{a.cmid}`)" for a in sec.activities)
+            acts = "\n".join(
+                f"- [{a.type}] {a.name} (`{a.cmid}`)"
+                + (f"\n\n{textwrap.indent(a.description, '  ')}\n" if a.description else "")
+                for a in sec.activities)
             parts.append(f"## {sec.name or '(unnamed section)'}\n\n"
                          + (f"{sec.summary}\n\n" if sec.summary else "") + (acts or "_(none)_"))
         return "\n\n".join(parts)

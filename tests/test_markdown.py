@@ -27,3 +27,12 @@ def test_assignment_status():
                          files=[{"name": "a.pdf", "url": "https://x/a.pdf"}])
     assert _md(a) == ("# HW\n\n- **Submission status**: SUBMITTED"
                       "\n\n## Files\n\n- [a.pdf](https://x/a.pdf)")
+
+
+def test_course_outline_shows_activity_description():
+    sec = Section(name="Week 1", summary="", activities=[
+        Activity("5", "label", "Submit ...", "", description="Submit the form\nby Friday"),
+        Activity("6", "resource", "Slides", "u")])
+    out = _md([sec])
+    assert "- [label] Submit ... (`5`)\n\n  Submit the form\n  by Friday\n" in out
+    assert "- [resource] Slides (`6`)" in out

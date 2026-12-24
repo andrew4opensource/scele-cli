@@ -285,3 +285,20 @@ def test_limit_zero_is_rejected():
         r = CliRunner().invoke(main, [*cmd, "--limit", "0"])
         assert r.exit_code == 2, cmd
         assert "0 is not in the range" in r.output
+
+
+def test_course_keeps_full_summary_and_label_description():
+    summary = "rule " * 300 + "end"
+    body = "Submit the form " * 20 + "before the deadline"
+    s = FakeSession({})
+    s.course_contents = lambda cid: [{
+        "name": "General", "summary": f"<p>{summary}</p>", "modules": [
+            {"id": 7, "modname": "label", "name": "Submit the form ...",
+             "description": f"<div>{body}</div>"},
+            {"id": 8, "modname": "forum", "name": "News", "url": "u"},
+        ]}]
+    [sec] = api.course(s, "1")
+    assert sec.summary == summary
+    label, forum = sec.activities
+    assert (label.name, label.description) == ("Submit the form ...", body)
+    assert forum.description == ""

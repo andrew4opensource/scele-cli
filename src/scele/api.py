@@ -193,12 +193,13 @@ def course(s: SceleSession, course_id: str) -> list[Section]:
                 name=clean_html(m.get("name")),
                 url=m.get("url") or "",
                 section=clean_html(sec.get("name")),
+                description=clean_html(m.get("description")),
             )
             for m in (sec.get("modules") or [])
         ]
         out.append(Section(
             name=clean_html(sec.get("name")),
-            summary=clean_html(sec.get("summary"), 600),
+            summary=clean_html(sec.get("summary")),
             activities=acts,
         ))
     return out
