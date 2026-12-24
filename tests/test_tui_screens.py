@@ -12,10 +12,10 @@ from textual.containers import VerticalScroll
 from textual.widgets import DataTable, Footer, Header
 
 from scele import api
-from scele.models import AssignmentInfo, Deadline, Grade, Notification, Person
+from scele.models import AssignmentInfo, CalendarEvent, Deadline, Grade, Notification, Person
 from scele.tui.screens.course_info import CourseInfoScreen
 from scele.tui.screens.lists import (
-    DeadlinesScreen, GradesScreen, NotificationsScreen, PeopleScreen,
+    CalendarScreen, DeadlinesScreen, GradesScreen, NotificationsScreen, PeopleScreen,
 )
 from scele.tui.screens.submit import AssignmentDetailScreen
 
@@ -118,3 +118,13 @@ def test_assignment_detail_screen(monkeypatch):
             assert table().row_count == 1
 
     _run(go())
+
+
+def test_calendar_toast_marks_a_shortened_description(monkeypatch):
+    monkeypatch.setattr(CalendarScreen, "current_item", CalendarEvent(
+        id="1", name="Lecture", when="2026-09-10 10:00 WIB", description="x" * 1000))
+    shown = []
+    screen = CalendarScreen()
+    monkeypatch.setattr(screen, "notify", lambda text, **kw: shown.append(text))
+    screen.row_selected("1")
+    assert len(shown[0]) == 400 and shown[0].endswith("…")

@@ -302,3 +302,67 @@ def test_course_keeps_full_summary_and_label_description():
     label, forum = sec.activities
     assert (label.name, label.description) == ("Submit the form ...", body)
     assert forum.description == ""
+
+
+LONG = "detail " * 1000 + "end"
+LONG_HTML = f"<p>{LONG}</p>"
+
+
+def test_course_detail_keeps_full_summary():
+    s = FakeSession({"core_course_get_courses_by_field": {"courses": [
+        {"id": 1, "summary": LONG_HTML}]}})
+    assert api.course_detail(s, "1").summary == LONG
+
+
+def test_assignments_keep_full_instructions():
+    s = FakeSession({"mod_assign_get_assignments": {"courses": [
+        {"assignments": [{"id": 1, "cmid": 2, "course": 1, "name": "HW", "intro": LONG_HTML}]}]}})
+    assert api.assignments(s, "1")[0].instructions == LONG
+
+
+def test_assignment_status_keeps_full_online_text():
+    s = FakeSession({
+        "core_course_get_course_module": {"cm": {"id": 2, "instance": 1, "name": "HW"}},
+        "mod_assign_get_submission_status": {"lastattempt": {"submission": {
+            "status": "submitted", "plugins": [
+                {"editorfields": [{"name": "onlinetext", "text": LONG_HTML}]}]}}},
+    })
+    assert api.assignment(s, "2").fields["Online text"] == LONG
+
+
+def test_announcements_keep_full_body():
+    s = FakeSession({
+        "mod_forum_get_forums_by_courses": [{"id": 3, "type": "news"}],
+        "mod_forum_get_forum_discussions": {"discussions": [
+            {"discussion": 4, "name": "News", "message": LONG_HTML}]},
+    })
+    assert api.announcements(s)[0].body == LONG
+
+
+def test_grades_keep_full_feedback():
+    s = FakeSession({"gradereport_user_get_grade_items": {"usergrades": [
+        {"gradeitems": [{"itemname": "Midterm", "feedback": LONG_HTML}]}]}})
+    assert api.grades(s, "1")[0].feedback == LONG
+
+
+def test_calendar_keeps_full_description():
+    s = FakeSession({"core_calendar_get_calendar_monthly_view": {"weeks": [{"days": [
+        {"events": [{"id": 7, "timesort": int(time.time()) + 86400,
+                     "description": LONG_HTML}]}]}]}})
+    assert api.calendar(s)[0].description == LONG
+
+
+def test_since_keeps_full_notification_text():
+    s = FakeSession({
+        "core_enrol_get_users_courses": [],
+        "message_popup_get_popup_notifications": {"notifications": [
+            {"id": 5, "subject": "Graded", "timecreated": int(time.time()),
+             "fullmessagehtml": LONG_HTML}]},
+    })
+    assert api.since(s, 86400)[0].detail == LONG
+
+
+def test_notifications_keep_full_text():
+    s = FakeSession({"message_popup_get_popup_notifications": {"notifications": [
+        {"id": 5, "subject": "Graded", "fullmessagehtml": LONG_HTML}]}})
+    assert api.notifications(s)[0].text == LONG

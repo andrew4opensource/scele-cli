@@ -144,7 +144,7 @@ def course_detail(s: SceleSession, course_id: str) -> CourseDetail:
         shortname=c.get("shortname") or "",
         fullname=clean_html(c.get("fullname")),
         category=clean_html(c.get("categoryname")) or str(c.get("categoryid") or ""),
-        summary=clean_html(c.get("summary"), 1200),
+        summary=clean_html(c.get("summary")),
         start=wib(c.get("startdate")),
         end=wib(c.get("enddate")),
         teachers=teachers[:20],
@@ -275,7 +275,7 @@ def _assignment_info(s: SceleSession, a: dict) -> AssignmentInfo:
         cutoff=wib(cutoff),
         allow_late=bool(cutoff and due and cutoff > due),
         grade=str(a.get("grade")) if a.get("grade") is not None else "",
-        instructions=clean_html(a.get("intro"), 4000),
+        instructions=clean_html(a.get("intro")),
         team_submission=bool(a.get("teamsubmission")),
         max_attempts=a.get("maxattempts"),
         attachments=[
@@ -373,7 +373,7 @@ def assignment(s: SceleSession, cmid: str) -> AssignmentStatus:
                     files.append({"name": f.get("filename") or "", "url": f.get("fileurl")})
         for ef in plug.get("editorfields") or []:
             if ef.get("name") == "onlinetext":
-                onlinetext = clean_html(ef.get("text"), 2000)
+                onlinetext = clean_html(ef.get("text"))
     raw = sub.get("status")
     state = {
         "submitted": "SUBMITTED", "submitted_for_grading": "SUBMITTED",
@@ -406,7 +406,7 @@ def announcements(s: SceleSession) -> list[Announcement]:
             subject=clean_html(d.get("name") or d.get("subject")),
             author=d.get("userfullname") or "",
             date=wib(d.get("created")),
-            body=clean_html(d.get("message"), 4000),
+            body=clean_html(d.get("message")),
             permalink=_discussion_url(s, did),
         ))
     return out
@@ -430,7 +430,7 @@ def grades(s: SceleSession, course_id: str) -> list[Grade]:
                 grade=clean_html(item.get("gradeformatted")),
                 range=clean_html(item.get("rangeformatted")) or rng,
                 percentage=clean_html(item.get("percentageformatted")),
-                feedback=clean_html(item.get("feedback"), 500),
+                feedback=clean_html(item.get("feedback")),
                 graded=wib(item.get("gradedategraded")),
                 weight=clean_html(item.get("weightformatted")),
                 category_id=str(item.get("categoryid") or ""),
@@ -569,7 +569,7 @@ def calendar(s: SceleSession, days_back: int = 7, days_ahead: int = 30) -> list[
                         type=e.get("normalisedeventtypetext") or e.get("eventtype") or "",
                         course_id=str((e.get("course") or {}).get("id")
                                       or e.get("courseid") or ""),
-                        description=clean_html(e.get("description"), 400),
+                        description=clean_html(e.get("description")),
                     ))
     out.sort(key=lambda e: e.when)
     return out
@@ -587,7 +587,7 @@ def notifications(s: SceleSession, limit: int = 20) -> list[Notification]:
             sender=n.get("component") or "",
             time=wib(n.get("timecreated")),
             text=clean_html(n.get("fullmessagehtml") or n.get("smallmessage")
-                            or n.get("text"), 400),
+                            or n.get("text")),
             read=bool(n.get("read")),
         ))
     return out
@@ -751,7 +751,7 @@ def since(s: SceleSession, seconds: int) -> list[Change]:
         stamp = parse_wib(n.time)
         if stamp is not None and stamp >= cutoff - 59:
             out.append(Change(kind="notification", course=n.sender, name=n.subject,
-                              detail=n.text[:200]))
+                              detail=n.text))
     return out
 
 

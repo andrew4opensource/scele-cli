@@ -38,7 +38,9 @@ class CalendarScreen(TableScreen):
     def row_selected(self, key):
         e = self.current_item
         if e and e.description:
-            self.notify(e.description, title=e.name, timeout=8)
+            text = e.description
+            self.notify(text if len(text) <= 400 else text[:399] + "…",
+                        title=e.name, timeout=8)
 
 
 class NotificationsScreen(TableScreen):
