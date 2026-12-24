@@ -34,6 +34,7 @@ class Activity:
     name: str
     url: str
     section: str = ""
+    description: str = ""
 
     def to_dict(self) -> dict:
         return asdict(self)

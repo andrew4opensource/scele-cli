@@ -48,6 +48,7 @@ Activity[]
 | `name` | `string` |
 | `url` | `string` |
 | `section` | `string` |
+| `description` | `string`, always empty here; see [`course`](../courses/course.md) |
 
 ## Notes
 

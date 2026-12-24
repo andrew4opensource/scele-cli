@@ -19,7 +19,7 @@ _BLOCK_END = re.compile(r"(?i)</\s*(p|div|li|tr|h[1-6])\s*>")
 _WIB = 7 * 3600  # SCELE reports epochs in UTC; Fasilkom is UTC+7
 
 
-def clean_html(text: str | None, max_len: int | None = None) -> str:
+def clean_html(text: str | None) -> str:
     """Block tags become newlines, inline tags vanish, entities resolve."""
     if not text:
         return ""
@@ -30,8 +30,7 @@ def clean_html(text: str | None, max_len: int | None = None) -> str:
     text = _html.unescape(text)
     text = _WS.sub(" ", text)
     text = _BLANKS.sub("\n\n", text)
-    text = "\n".join(line.strip() for line in text.splitlines()).strip()
-    return text[:max_len] if max_len else text
+    return "\n".join(line.strip() for line in text.splitlines()).strip()
 
 
 def wib(epoch: int | float | None) -> str:
